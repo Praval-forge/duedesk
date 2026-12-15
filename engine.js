@@ -13,6 +13,15 @@
 
   function pad(n) { return n < 10 ? '0' + n : '' + n; }
 
+  /* Deadlines are read in the user's zone, not the server's. Vercel runs on UTC,
+     so 4:52 AM in India is still the previous day in UTC: "tomorrow" would land on
+     the wrong date. Everything below works on a wall-clock Date shifted into IST,
+     and converts back to a real instant at the end. */
+  var TZ_OFFSET_MIN = 330;
+  function offsetMs(opts) { return (opts && typeof opts.tzOffsetMin === 'number' ? opts.tzOffsetMin : TZ_OFFSET_MIN) * 60000; }
+  function wall(d, opts) { return new Date(d.getTime() + offsetMs(opts)); }
+  function real(d, opts) { return new Date(d.getTime() - offsetMs(opts)); }
+
   function parseTime(s) {
     var m = /(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)/i.exec(s);
     if (m) {
@@ -27,18 +36,18 @@
     return { h: 23, m: 59, explicit: false };
   }
 
-  function dayStart(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0); }
+  function dayStart(d) { return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 0, 0, 0, 0)); }
 
   /* Turn a messy phrase like "before Mon 14 Dec 10 AM" or "tomorrow 5pm" into one absolute instant.
      Everything is computed in the user's local zone (the app runs in IST for this user). */
-  function parseDue(phrase, now) {
+  function parseDue(phrase, now, opts) {
     var s = String(phrase || '').toLowerCase();
     var out = { date: null, precision: 'none', hasTime: false, ambiguous: false, note: '' };
     if (!s.trim()) return out;
 
     var t = parseTime(s);
-    var base = now instanceof Date ? now : new Date(now);
-    var y = base.getFullYear();
+    var base = wall(now instanceof Date ? now : new Date(now), opts);
+    var y = base.getUTCFullYear();
     var found = null;
     var dm = /(\d{1,2})(?:st|nd|rd|th)?\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)/i.exec(s);
     var md = /(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s*(\d{1,2})(?:st|nd|rd|th)?/i.exec(s);
@@ -46,9 +55,9 @@
     else if (md) found = { y: y, m: MONTHS[md[1].toLowerCase().slice(0, 3)], d: parseInt(md[2], 10) };
 
     if (found) {
-      var probe = new Date(found.y, found.m, found.d, t.h, t.m, 0, 0);
-      if (probe.getTime() - base.getTime() < -180 * 86400000) probe = new Date(found.y + 1, found.m, found.d, t.h, t.m, 0, 0);
-      out.date = probe;
+      var probe = new Date(Date.UTC(found.y, found.m, found.d, t.h, t.m, 0, 0));
+      if (probe.getTime() - base.getTime() < -180 * 86400000) probe = new Date(Date.UTC(found.y + 1, found.m, found.d, t.h, t.m, 0, 0));
+      out.date = real(probe, opts);
       out.precision = t.explicit ? 'exact' : 'day';
       out.hasTime = t.explicit;
       if (!t.explicit) out.note = 'No time given — treated as end of that day.';
@@ -62,9 +71,9 @@
     if (rel) {
       var d0 = dayStart(base);
       var add = rel[1] === 'tomorrow' ? 1 : rel[1] === 'day after tomorrow' ? 2 : 0;
-      var dd = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + add, t.h, t.m, 0, 0);
-      if (rel[1] === 'tonight' && !t.explicit) { dd = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate(), 23, 59, 0, 0); }
-      out.date = dd;
+      var dd = new Date(Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth(), d0.getUTCDate() + add, t.h, t.m, 0, 0));
+      if (rel[1] === 'tonight' && !t.explicit) { dd = new Date(Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth(), d0.getUTCDate(), 23, 59, 0, 0)); }
+      out.date = real(dd, opts);
       out.precision = t.explicit ? 'exact' : 'day';
       out.hasTime = t.explicit;
       if (!t.explicit) out.note = 'No time given — treated as end of that day.';
@@ -75,7 +84,7 @@
     if (inDays) {
       var n = parseInt(inDays[1], 10);
       var ms = inDays[2].indexOf('hour') === 0 ? n * 3600000 : n * 86400000;
-      out.date = new Date(base.getTime() + ms);
+      out.date = real(new Date(base.getTime() + ms), opts);
       out.precision = 'exact';
       out.hasTime = true;
       return out;
@@ -84,10 +93,10 @@
     if (wd) {
       var target = DAYS[wd[1]];
       var start = dayStart(base);
-      var diff = (target - start.getDay() + 7) % 7;
-      var cand = new Date(start.getFullYear(), start.getMonth(), start.getDate() + diff, t.h, t.m, 0, 0);
+      var diff = (target - start.getUTCDay() + 7) % 7;
+      var cand = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate() + diff, t.h, t.m, 0, 0));
       if (diff === 0 && cand.getTime() < base.getTime()) cand = new Date(cand.getTime() + 7 * 86400000);
-      out.date = cand;
+      out.date = real(cand, opts);
       out.precision = t.explicit ? 'exact' : 'day';
       out.hasTime = t.explicit;
       out.ambiguous = true;
@@ -96,8 +105,8 @@
     }
 
     if (t.explicit) {
-      var same = new Date(base.getFullYear(), base.getMonth(), base.getDate(), t.h, t.m, 0, 0);
-      out.date = same;
+      var same = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth(), base.getUTCDate(), t.h, t.m, 0, 0));
+      out.date = real(same, opts);
       out.precision = 'exact';
       out.hasTime = true;
       out.ambiguous = true;
@@ -129,7 +138,7 @@
   }
 
   function scoreItem(item, now, opts) {
-    var due = parseDue(item.due_phrase || item.due_raw || '', now);
+    var due = parseDue(item.due_phrase || item.due_raw || '', now, opts);
     var hours = due.date ? (due.date.getTime() - now.getTime()) / 3600000 : null;
     var urgency, urgencyNote;
     if (hours === null) { urgency = 40; urgencyNote = 'No date found.'; }
@@ -153,8 +162,9 @@
 
     var dueLabel = 'No date found';
     if (due.date) {
-      dueLabel = DAY_LABEL[due.date.getDay()] + ' ' + due.date.getDate() + ' ' + MONTH_LABEL[due.date.getMonth()] +
-        (due.hasTime ? ', ' + formatTime(due.date) : '');
+      var dw = wall(due.date, opts);
+      dueLabel = DAY_LABEL[dw.getUTCDay()] + ' ' + dw.getUTCDate() + ' ' + MONTH_LABEL[dw.getUTCMonth()] +
+        (due.hasTime ? ', ' + formatTime(due.date, opts) : '');
     }
 
     var flags = [];
@@ -194,8 +204,9 @@
     return t.charAt(0).toUpperCase() + t.slice(1);
   }
 
-  function formatTime(d) {
-    var h = d.getHours(), m = d.getMinutes(), ap = h >= 12 ? 'PM' : 'AM';
+  function formatTime(d, opts) {
+    var w = wall(d, opts);
+    var h = w.getUTCHours(), m = w.getUTCMinutes(), ap = h >= 12 ? 'PM' : 'AM';
     var hh = h % 12; if (hh === 0) hh = 12;
     return hh + (m ? ':' + pad(m) : '') + ' ' + ap;
   }
