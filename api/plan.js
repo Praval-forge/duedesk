@@ -1,4 +1,4 @@
-const engine = require('../public/engine.js');
+const engine = require('./engine.js');
 
 // Small in-memory cache so a repeated paste in a demo costs no model call.
 const cache = new Map();
