@@ -314,12 +314,12 @@
 
   function callModel(messages, opts) {
     if (opts.geminiKey) {
-      var models = ['gemini-2.0-flash', 'gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.0-flash', 'gemini-2.5-flash'];
+      var models = ['gemini-2.0-flash-lite', 'gemini-2.0-flash', 'gemini-1.5-flash-8b', 'gemini-1.5-flash', 'gemini-2.5-flash', 'gemini-2.0-flash-lite', 'gemini-2.0-flash'];
       var i = 0;
       var next = function (lastErr) {
         if (i >= models.length) throw lastErr;
         var m = models[i++];
-        var gap = i > 3 ? 900 : 0;
+        var gap = i > 4 ? 700 : 0;
         return new Promise(function (res) { setTimeout(res, gap); })
           .then(function () { return callGemini(messages, Object.assign({}, opts, { geminiModel: m })); })
           .catch(next);
