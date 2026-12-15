@@ -14,6 +14,14 @@ module.exports = async (req, res) => {
 
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch (e) { body = {}; } }
+  if (body && body.listModels) {
+    const key = process.env.GEMINI_API_KEY || '';
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?key=' + key);
+    const j = await r.json();
+    res.status(200).json({ ok: true, models: (j.models || []).map(m => m.name).filter(n => /flash|pro/.test(n)).slice(0, 40), error: j.error || null });
+    return;
+  }
+  if (typeof body === 'string') { try { body = JSON.parse(body); } catch (e) { body = {}; } }
   const text = body && typeof body.text === 'string' ? body.text.trim().slice(0, 6000) : '';
   if (!text) { res.status(400).json({ ok: false, error: 'Nothing to read.' }); return; }
 
