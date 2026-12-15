@@ -1,0 +1,7 @@
+{
+  "name": "duedesk",
+  "version": "1.0.0",
+  "private": true,
+  "description": "DueDesk - a deadline triage agent. The model reads, the rules decide.",
+  "engines": { "node": ">=18" }
+}

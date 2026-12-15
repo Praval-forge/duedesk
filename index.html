@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DueDesk - what is actually due, and what to do first</title>
+<meta name="description" content="Paste any deadline message. DueDesk works out what is really due, when, where to submit, and what to do first.">
+<link rel="stylesheet" href="styles.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%2314171a'/><path d='M28 52l14 14 30-32' stroke='%23f7f7f5' stroke-width='11' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="mark">✓</span>
+    <span class="name">DueDesk</span>
+  </div>
+  <span class="tag">deadline triage agent</span>
+</header>
+
+<main>
+  <section class="hero">
+    <h1>Paste the message. Get the plan.</h1>
+    <p class="sub">Deadlines arrive as forwarded class-group messages, professor emails and portal notices. DueDesk reads any of them, works out what is really due and when, and tells you what to do first.</p>
+  </section>
+
+  <section class="input-card">
+    <label for="msg" class="label">The message</label>
+    <textarea id="msg" rows="7" placeholder="Paste a WhatsApp forward, an email, or a portal notice..."></textarea>
+    <div class="examples">
+      <button class="chip" data-example="group">Class group message</button>
+      <button class="chip" data-example="email">Professor's email</button>
+      <button class="chip" data-example="portal">Portal notice</button>
+    </div>
+    <div class="actions">
+      <button id="go" class="primary">Triage this</button>
+      <span class="hint" id="hint">Model reads the text · rules decide the dates and the order</span>
+    </div>
+  </section>
+
+  <section id="result" class="result" hidden></section>
+
+  <section class="board-section">
+    <div class="board-head">
+      <h2>Your board</h2>
+      <span class="count" id="board-count">0 tracked</span>
+    </div>
+    <div id="board" class="board"></div>
+    <p class="board-empty" id="board-empty">Nothing tracked yet. Triage a message, then hit <strong>Track</strong> on anything you want to keep.</p>
+  </section>
+
+  <details class="how">
+    <summary>How it works</summary>
+    <ol>
+      <li><strong>The model reads.</strong> A language model pulls out the separate deliverables and copies the date words exactly as they were written. It never converts a date.</li>
+      <li><strong>The rules decide.</strong> Code parses those date words against your clock, works out hours left, weighs stakes and submission route, and ranks everything. Same input, same ranking, every time.</li>
+      <li><strong>You get a plan.</strong> The top three things to do, in order, with the route to submit by and the questions to ask when the message is missing a date.</li>
+    </ol>
+    <p class="small">No date is ever invented: if the text has no deadline, the item is parked under "Needs a date" and turned into a question instead.</p>
+  </details>
+
+  <footer class="foot">
+    <span>Built by Praval Maddhuri · Model reads, rules decide</span>
+  </footer>
+</main>
+
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
