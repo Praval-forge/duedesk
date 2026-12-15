@@ -28,7 +28,7 @@ module.exports = async (req, res) => {
       pollinationsToken: process.env.POLLINATIONS_TOKEN || '',
       pollinationsModel: process.env.POLLINATIONS_MODEL || 'openai',
       geminiModel: process.env.GEMINI_MODEL || 'gemini-2.0-flash',
-      timeoutMs: 45000
+      timeoutMs: 45000, debug: true
     });
     cache.set(key, { at: Date.now(), value: result });
     if (cache.size > 200) { const oldest = cache.keys().next().value; cache.delete(oldest); }

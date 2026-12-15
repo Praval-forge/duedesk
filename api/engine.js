@@ -294,7 +294,7 @@
   function callGemini(messages, opts) {
     var sys = messages.filter(function (m) { return m.role === 'system'; }).map(function (m) { return m.content; }).join('\n');
     var user = messages.filter(function (m) { return m.role !== 'system'; }).map(function (m) { return m.content; }).join('\n\n');
-    var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + (opts.geminiModel || 'gemini-2.0-flash') + ':generateContent?key=' + opts.geminiKey;
+    var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + (opts.geminiModel || 'gemini-2.5-flash') + ':generateContent?key=' + opts.geminiKey;
     var body = {
       systemInstruction: { parts: [{ text: sys }] },
       contents: [{ role: 'user', parts: [{ text: user }] }],
@@ -313,7 +313,16 @@
   }
 
   function callModel(messages, opts) {
-    if (opts.geminiKey) return callGemini(messages, opts).catch(function (e) { return callPollinations(messages, opts); });
+    if (opts.geminiKey) {
+      var models = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-flash-latest'];
+      var i = 0;
+      var next = function (lastErr) {
+        if (i >= models.length) throw lastErr;
+        var m = models[i++];
+        return callGemini(messages, Object.assign({}, opts, { geminiModel: m })).catch(next);
+      };
+      return next(new Error('no gemini model tried'));
+    }
     return callPollinations(messages, opts);
   }
 
@@ -389,7 +398,7 @@
         generated_at: now.toISOString(),
         items: items,
         plan: buildPlan(items),
-        note: 'Live model unavailable right now, so this is the rule-based read. It finds the dates and ranks them, but it does not read nuance the way the model does.'
+        note: 'Live model unavailable right now, so this is the rule-based read. It finds the dates and ranks them, but it does not read nuance the way the model does.' + (opts.debug ? ' [' + String(err && err.message || '').slice(0, 160) + ']' : '')
       };
     });
   }
