@@ -165,7 +165,7 @@
     if (item.confidence !== undefined && item.confidence < 0.6) flags.push('Low confidence reading — check the original message.');
 
     return {
-      title: String(item.title || 'Untitled item').trim(),
+      title: shorten(String(item.title || 'Untitled item')),
       course: String(item.course || '').trim(),
       due_phrase: String(item.due_phrase || item.due_raw || '').trim(),
       due_iso: due.date ? due.date.toISOString() : null,
@@ -182,6 +182,16 @@
       flags: flags,
       confidence: item.confidence === undefined ? 0.8 : item.confidence
     };
+  }
+
+  function shorten(s) {
+    var t = String(s).replace(/\s+/g, ' ').trim().replace(/[\s,;:.]+$/, '');
+    if (t.length > 78) {
+      var cut = t.slice(0, 78);
+      var sp = cut.lastIndexOf(' ');
+      t = (sp > 40 ? cut.slice(0, sp) : cut) + '...';
+    }
+    return t.charAt(0).toUpperCase() + t.slice(1);
   }
 
   function formatTime(d) {
@@ -379,7 +389,7 @@
         generated_at: now.toISOString(),
         items: items,
         plan: buildPlan(items),
-        note: 'Live model unavailable right now (' + (err && err.message ? err.message.slice(0, 90) : 'unknown error') + '). Showing the rule-based read, which finds dates but not nuance.'
+        note: 'Live model unavailable right now, so this is the rule-based read. It finds the dates and ranks them, but it does not read nuance the way the model does.'
       };
     });
   }
