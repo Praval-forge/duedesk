@@ -7,9 +7,9 @@
   var msg = $('msg'), go = $('go'), result = $('result'), hint = $('hint');
 
   var EXAMPLES = {
-    group: "Guys reminder from Vinay sir: Data Strategy workbook 3 due sat 5 dec, late submissions allowed till 19 dec with penalty. Also the Business Finance end term has to go on nexus before Mon 14 Dec 10 AM and you MUST fill the google form too otherwise it is not counted. Applied AI quiz 7 was in class on 9 dec, not scored, ignore.",
-    email: "Dear students,\n\nA reminder that the Communication Evaluation scheduled for Saturday has been moved to 23 Dec. Attendance is mandatory and it counts toward your FRS score. There is no extension.\n\nSeparately, the Startup Leader reflection (500 words) is due tomorrow 5 PM by email to the TA. Late work will not be accepted.\n\nRegards,\nCourse office",
-    portal: "New items on your portal.\n\n1. Applied AI - Mid term (Advanced track) - 25 marks - Individual - due 19 Dec.\n2. Business Finance - Business Model submission - replaceable until 8 Dec.\n3. Communication Workshop attendance - Saturday 9:30 AM, mandatory."
+    group: "Vinay sir reminder: Data Strategy workbook 3 due sat 19 dec, late submissions allowed till 26 dec with penalty. Business Finance end term has to go on nexus before tomorrow 10 AM and you MUST fill the google form too otherwise it is not counted. Applied AI quiz 7 was in class on 9 dec, not scored, ignore.",
+    email: "Dear students,\n\nThe Communication Evaluation has been moved to next friday. Attendance is mandatory and it counts toward your FRS score. There is no extension.\n\nSeparately, the Startup Leader reflection (500 words) is due tomorrow 5 PM by email to the TA. Late work will not be accepted.\n\nRegards,\nCourse office",
+    portal: "New items on your portal.\n\n1. Applied AI - Mid term (Advanced track) - 25 marks - Individual - due in 4 days.\n2. Business Finance - Business Model submission - replaceable until 8 Dec.\n3. Communication Workshop attendance - Saturday 9:30 AM, mandatory.\n4. Library book return - when you get a chance."
   };
 
   function esc(s) {

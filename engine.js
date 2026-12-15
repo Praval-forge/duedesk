@@ -268,11 +268,12 @@
   function callPollinations(messages, opts) {
     var headers = { 'Content-Type': 'application/json' };
     if (opts.pollinationsToken) headers.Authorization = 'Bearer ' + opts.pollinationsToken;
-    var body = { model: opts.pollinationsModel || 'openai', messages: messages, private: true, referrer: 'duedesk' };
+    var body = { model: opts.pollinationsModel || 'openai-fast', messages: messages };
     return withTimeout(fetch('https://text.pollinations.ai/openai', {
       method: 'POST', headers: headers, body: JSON.stringify(body)
     }).then(function (r) {
       return r.text().then(function (txt) {
+        if (r.status === 402) throw new Error('free model is busy: one request every 45 seconds');
         if (!r.ok) throw new Error('pollinations ' + r.status + ': ' + txt.slice(0, 120));
         var j = JSON.parse(txt);
         return { text: j.choices && j.choices[0] && j.choices[0].message ? j.choices[0].message.content : '', provider: 'pollinations', model: j.model || 'openai' };
@@ -309,6 +310,7 @@
   /* ---------- rules-only fallback ---------- */
 
   var DEADLINE_HINT = /(due|deadline|submit|submission|before|till|until|by\s|reminder|last date|end term|evaluation|extension|workbook|assignment|quiz|presentation|form|portal)/i;
+  var SKIP_HINT = /(not scored|no submission|nothing to submit|ignore this|optional|for information)/i;
   var DATE_HINT = /(\d{1,2}\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s*\d{1,2}|today|tomorrow|tonight|\b(sun|mon|tue|wed|thu|fri|sat)[a-z]*\b|\d{1,2}\s*(am|pm))/i;
 
   function splitChunks(text) {
@@ -322,7 +324,11 @@
     var items = [];
     splitChunks(text).forEach(function (chunk) {
       if (!DEADLINE_HINT.test(chunk)) return;
-      var title = chunk.replace(/\s+/g, ' ').slice(0, 110);
+      if (SKIP_HINT.test(chunk)) return;
+      var title = chunk.replace(/\s+/g, ' ')
+        .replace(/^(guys|hi all|hey|reminder|reminder:|note:|psa|fyi)[,;:\s-]*/i, '')
+        .replace(/^(from\s+\w+(\s+\w+)?\s*[:,]\s*)/i, '')
+        .slice(0, 110);
       items.push({
         title: title,
         course: '',
