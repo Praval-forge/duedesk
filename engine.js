@@ -417,8 +417,77 @@
     });
   }
 
+
+  /* ---------- brief mode: plan the work, never write it ---------- */
+
+  var BRIEF_SYSTEM = [
+    'You plan coursework. You never write it.',
+    'Read an assignment brief and return ONLY a JSON object, no prose, no markdown fences:',
+    '{"task":"one line: what has to be produced","deliverables":["what must be handed in"],"criteria":[{"name":"criterion","weight":0}],"requirements":["hard constraints only"],"vague":["what the brief does not settle"],"questions":["one question per vague point, for the instructor"],"checklist":["what must be true before submitting"],"order":[{"step":"one action","why":"one line"}]}',
+    'Rules:',
+    '- Never write any part of the assignment: no paragraphs, no essay text, no answers, no report sections, no code solutions, no slide copy.',
+    '- deliverables are the things handed in (a report, a sheet, a deck), never their content.',
+    '- criteria: copy the marking criteria and weights exactly as the brief states them. If no weights are given, use 0.',
+    '- requirements: hard constraints only (word count, format, deadline, individual or group, tools to use).',
+    '- vague: what the brief leaves open that would change the work.',
+    '- order: at most 5 steps, in the order they must be done, each with a one line reason.',
+    '- Every string under 160 characters. No prose paragraphs anywhere.',
+    '- If the text is not an assignment brief, return {"task":"","deliverables":[],"criteria":[],"requirements":[],"vague":[],"questions":[],"checklist":[],"order":[]}.'
+  ].join('\n');
+
+  function clip(v, max) {
+    var t = String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+    if (t.length <= max) return t;
+    return t.slice(0, max).replace(/\s+\S*$/, '') + '...';
+  }
+  function list(v, max) {
+    if (!Array.isArray(v)) return [];
+    return v.map(function (x) { return clip(typeof x === 'string' ? x : (x && (x.name || x.step || x.text)) || '', max); })
+      .filter(function (x) { return x.length > 1; })
+      .slice(0, 12);
+  }
+
+  function shapeBrief(parsed) {
+    var out = { task: clip(parsed && parsed.task, 160), deliverables: list(parsed && parsed.deliverables, 120), criteria: [], requirements: list(parsed && parsed.requirements, 160), vague: list(parsed && parsed.vague, 160), questions: list(parsed && parsed.questions, 180), checklist: list(parsed && parsed.checklist, 160), order: [], flags: [] };
+    var crit = Array.isArray(parsed && parsed.criteria) ? parsed.criteria.slice(0, 10) : [];
+    var total = 0;
+    crit.forEach(function (c) {
+      var w = Number(c && c.weight);
+      if (!isFinite(w) || w < 0) w = 0;
+      total += w;
+      out.criteria.push({ name: clip(c && c.name, 110), weight: Math.round(w * 10) / 10 });
+    });
+    var ord = Array.isArray(parsed && parsed.order) ? parsed.order.slice(0, 6) : [];
+    ord.forEach(function (o, i) {
+      out.order.push({ rank: i + 1, step: clip(o && o.step, 140), why: clip(o && o.why, 140) });
+    });
+    out.weight_total = Math.round(total * 10) / 10;
+    if (out.criteria.length && total === 0) out.flags.push('The brief does not state weights, so the criteria are listed without them.');
+    else if (out.criteria.length && Math.abs(total - 100) > 0.5) out.flags.push('The criteria in the brief add up to ' + out.weight_total + ', not 100.');
+    return out;
+  }
+
+  function planBrief(text, opts) {
+    opts = opts || {};
+    var now = opts.now ? new Date(opts.now) : new Date();
+    var clean = String(text || '').trim().slice(0, 6000);
+    if (!clean) return Promise.reject(new Error('Nothing to read.'));
+    var messages = [
+      { role: 'system', content: BRIEF_SYSTEM },
+      { role: 'user', content: 'Assignment brief to plan around (do not write any of it):\n\n' + clean }
+    ];
+    return callModel(messages, opts).then(function (res) {
+      var parsed = extractJSON(res.text);
+      if (!parsed) throw new Error('model returned unreadable JSON');
+      return { ok: true, mode: 'brief', source: 'model', provider: res.provider, model: res.model, generated_at: now.toISOString(), brief: shapeBrief(parsed), note: '' };
+    }).catch(function (err) {
+      return { ok: false, mode: 'brief', source: 'none', provider: 'none', model: 'none', generated_at: now.toISOString(), brief: null, note: 'Brief mode needs the model: reading what a brief is asking for is not something rules can do. Try again in a moment.' + (opts.debug ? ' [' + String(err && err.message || '').slice(0, 160) + ']' : '') };
+    });
+  }
+
   return {
     triage: triage,
+    planBrief: planBrief,
     parseDue: parseDue,
     scoreItem: scoreItem,
     buildPlan: buildPlan,

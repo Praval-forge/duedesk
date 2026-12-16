@@ -20,11 +20,15 @@
 <main>
   <section class="hero">
     <h1>Paste the message. Get the plan.</h1>
-    <p class="sub">Deadlines arrive as forwarded class-group messages, professor emails and portal notices. DueDesk reads any of them, works out what is really due and when, and tells you what to do first.</p>
+    <p class="sub">Paste a deadline message and get the plan for what is due. Paste an assignment brief and get the plan for the work. It reads the input, does the arithmetic in code, and never writes your coursework.</p>
   </section>
 
   <section class="input-card">
-    <label for="msg" class="label">The message</label>
+    <div class="modes" role="tablist" aria-label="What are you pasting">
+      <button class="mode-btn is-on" data-mode="deadline" role="tab" aria-selected="true">Deadline message</button>
+      <button class="mode-btn" data-mode="brief" role="tab" aria-selected="false">Assignment brief</button>
+    </div>
+    <label for="msg" class="label" id="input-label">The message</label>
     <textarea id="msg" rows="7" placeholder="Paste a WhatsApp forward, an email, or a portal notice..."></textarea>
     <div class="examples">
       <button class="chip" data-example="group">Class group message</button>
@@ -35,6 +39,7 @@
       <button id="go" class="primary">Triage this</button>
       <span class="hint" id="hint">Model reads the text · rules decide the dates and the order</span>
     </div>
+    <p class="guard" id="guard">DueDesk plans work. It does not write your coursework.</p>
   </section>
 
   <section id="result" class="result" hidden></section>
@@ -53,7 +58,8 @@
     <ol>
       <li><strong>The model reads.</strong> A language model pulls out the separate deliverables and copies the date words exactly as they were written. It never converts a date.</li>
       <li><strong>The rules decide.</strong> Code parses those date words against your clock, works out hours left, weighs stakes and submission route, and ranks everything. Same input, same ranking, every time.</li>
-      <li><strong>You get a plan.</strong> The top three things to do, in order, with the route to submit by and the questions to ask when the message is missing a date.</li>
+      <li><strong>You get a plan.</strong> For a deadline message: the top three things to do, in order, with the route to submit by. For a brief: what is being asked, how the marks split, the order to do the work, what the brief leaves vague, and a pre-submit checklist.</li>
+      <li><strong>It plans, it does not write.</strong> Brief mode is built to plan the work around an assignment, not to produce it. There is no mode that writes coursework.</li>
     </ol>
     <p class="small">No date is ever invented: if the text has no deadline, the item is parked under "Needs a date" and turned into a question instead.</p>
   </details>

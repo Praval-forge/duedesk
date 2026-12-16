@@ -114,3 +114,20 @@ h2{font-size:15px;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-
 .foot{margin-top:34px;text-align:center;font-size:12.5px;color:#98a2b3}
 .skel{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:10px;color:var(--ink-soft);font-size:14px}
 @media(max-width:520px){.hero h1{font-size:25px}main{padding:18px 14px 56px}.tag{display:none}}
+
+.modes{display:flex;gap:6px;background:#f1f3f5;border:1px solid var(--line);border-radius:11px;padding:4px;margin-bottom:14px}
+.mode-btn{flex:1;border:0;background:none;border-radius:8px;padding:9px 10px;font-size:13.5px;font-weight:600;color:var(--ink-soft);cursor:pointer}
+.mode-btn.is-on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(16,24,40,.08)}
+.guard{margin:12px 0 0;font-size:12.5px;color:#7a4a06;background:#fff8ed;border:1px solid #f2d9b3;border-radius:9px;padding:8px 11px}
+.guard.strong{background:#fdecea;border-color:#f7cdc8;color:#8a1c12;font-weight:600}
+.sec{margin-top:22px}
+.sec h3{margin:0 0 9px;font-size:15px;letter-spacing:-.01em}
+.crit{display:grid;grid-template-columns:1fr 56px;gap:10px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 13px;margin-bottom:7px;font-size:14px}
+.crit .w{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.critbar{grid-column:1/-1;height:6px;background:#eef0f2;border-radius:99px;overflow:hidden}
+.critbar span{display:block;height:100%;background:var(--accent)}
+.check{display:flex;gap:10px;align-items:flex-start;background:#fff;border:1px solid var(--line);border-radius:10px;padding:11px 13px;margin-bottom:7px;font-size:14px}
+.check input{margin-top:3px;width:17px;height:17px;accent-color:var(--ink)}
+.reqs{display:flex;flex-wrap:wrap;gap:7px}
+.qlist{margin:0;padding-left:18px;font-size:14px;color:var(--ink-soft)}
+.qlist li{margin-bottom:6px}
