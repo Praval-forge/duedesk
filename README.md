@@ -19,7 +19,10 @@ DueDesk plans work and gives feedback. **No mode writes coursework**: the prompt
 - `index.html`, `styles.css`, `app.js` - the front end (no framework, no build step; light and dark themes)
 - `engine.js` - the engine: date parser, scorer, planner, model calls, rules-only fallback, brief and draft-check shaping. Shared by the API and the browser.
 - `api/plan.js` - serverless wrapper (Vercel). `api/engine.js` is a copy of `engine.js`; run `npm run sync` after editing.
-- `test/engine.test.js` - parser, routing, fallback and draft-check tests (`npm test`, Node 18+, no dependencies)
+- `api/config.js` - hands the browser the public Supabase URL and anon key (refuses a secret key)
+- `supabase/schema.sql` - the `board_items` table, row-level security policies and trigger
+- `vendor/supabase.js` - the Supabase JS client (MIT), vendored so there is still no build step or CDN
+- `test/` - parser, routing, fallback, draft-check and config tests (`npm test`, Node 18+, no dependencies)
 
 ## Gemini setup
 
@@ -41,4 +44,29 @@ Without a key, the API uses the free Pollinations endpoint. The whole model step
 - One model call per request. If it fails, deadline mode falls back to a rule-based read and says so; brief and draft-check modes say the model is needed and ask you to retry.
 - Dates resolve in the reader's timezone (sent by the browser; India time if unknown). Numeric dates are read day first (19/12). "Next Friday" means next week's Friday, and the other reading is shown.
 - The API caches what the model read for 10 minutes, but rescores against the clock on every request and never caches a fallback.
-- The board, done ticks and calendar export live in the browser (localStorage); nothing is stored server-side.
+- Calendar export runs entirely in the browser.
+
+## Data and the database
+
+| Signed out | Signed in |
+|---|---|
+| Board lives in the browser (localStorage), on that device only | Board lives in a Supabase Postgres table, `board_items`, and syncs across devices |
+
+- **Sign-in** is a passwordless magic link sent by Supabase Auth.
+- **Security** is row-level security in the database: every policy checks `auth.uid() = user_id`, so a signed-in student can read and change only their own rows, and anonymous visitors get nothing. The browser talks to Supabase directly with the public anon key; the key is public by design, the policies are what protect the data.
+- **What is stored**: title, course, due date and label, the short date phrase, route, score, done and timestamps. Pasted messages and drafts are never stored.
+- **First sign-in** moves anything tracked in that browser into the account, then clears the local copy.
+- **Delete my data** removes every row for the account. Deleting the user in Supabase also deletes their rows (`on delete cascade`).
+- Changes save immediately; another device picks them up when its tab regains focus.
+
+## Supabase setup (about 10 minutes)
+
+1. Create a free project at [supabase.com](https://supabase.com).
+2. **SQL Editor → New query**: paste `supabase/schema.sql`, click **Run**. It is safe to run again.
+3. **Authentication → URL Configuration**: set **Site URL** to your live site (for example `https://duedesk-iota.vercel.app`) and add `https://*-praval-forge.vercel.app/**` under **Redirect URLs** if you want sign-in to work on preview deployments too. (Adjust the pattern to your Vercel team slug.)
+4. **Project Settings → API**: copy the **Project URL** and the **anon / publishable** key. Never use the `service_role` / secret key in this app.
+5. **Vercel → Settings → Environment Variables**: add `SUPABASE_URL` and `SUPABASE_ANON_KEY` (Production and Preview), then redeploy. The Vercel Supabase integration's `NEXT_PUBLIC_*` names work too.
+
+Until those two variables are set, the page behaves exactly as before: no sign-in box, board in the browser.
+
+Supabase's built-in email sender allows only a few sign-in emails per hour. For real use, add your own SMTP provider under **Authentication → Emails → SMTP Settings**. Some school mail systems hold or scan links before delivery; if links arrive already expired, try a personal address.

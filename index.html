@@ -91,9 +91,40 @@
         <button class="ghost sm" id="board-clear" hidden>Clear done</button>
       </div>
     </div>
+    <div class="sync" id="sync" hidden>
+      <div id="sync-out" hidden>
+        <div class="sync-row">
+          <span class="sync-ico" aria-hidden="true">☁</span>
+          <span class="sync-t">Sign in to keep your board on every device.</span>
+          <button class="ghost sm" id="sync-start">Sign in</button>
+        </div>
+        <form class="sync-form" id="sync-form" hidden>
+          <label for="sync-email" class="sr">Email</label>
+          <input type="email" id="sync-email" autocomplete="email" placeholder="you@school.edu" required>
+          <button class="primary sm" id="sync-send" type="submit">Email me a link</button>
+          <button class="ghost sm" id="sync-cancel" type="button">Cancel</button>
+        </form>
+      </div>
+      <div id="sync-sent" hidden>
+        <div class="sync-row">
+          <span class="sync-ico" aria-hidden="true">✉</span>
+          <span class="sync-t">Check <strong id="sync-sent-to"></strong> for a sign-in link. Open it on this device.</span>
+          <button class="ghost sm" id="sync-again">Use another email</button>
+        </div>
+      </div>
+      <div id="sync-in" hidden>
+        <div class="sync-row">
+          <span class="sync-dot" aria-hidden="true"></span>
+          <span class="sync-t"><span id="sync-status">Synced</span> · <span id="sync-who"></span></span>
+          <button class="ghost sm" id="sync-out-btn">Sign out</button>
+          <button class="ghost sm danger" id="sync-delete">Delete my data</button>
+        </div>
+      </div>
+      <p class="sync-msg" id="sync-msg" role="status" hidden></p>
+    </div>
     <div id="board" class="board"></div>
     <div class="board-empty" id="board-empty">
-      <p><strong>Nothing tracked yet.</strong> Triage a message, then hit <em>Track</em> on anything you want to keep. Your board stays in this browser only.</p>
+      <p><strong>Nothing tracked yet.</strong> Triage a message, then hit <em>Track</em> on anything you want to keep. <span id="board-empty-where">Your board stays in this browser only.</span></p>
     </div>
   </section>
 
@@ -116,6 +147,7 @@
         <p>The top three things to do with where to submit, a plan for a brief, or a rubric check of your own draft. Unclear items turn into questions.</p>
       </div>
     </div>
+    <p class="small how-foot"><strong>Your data.</strong> Signed out, your board lives only in this browser. Signed in, it is stored in a Postgres database (Supabase) where row-level security lets each account read only its own items. Pasted messages and drafts are never stored.</p>
     <p class="small how-foot"><strong>It plans, it does not write.</strong> No mode produces coursework. Draft check marks what you wrote and says what is missing; it never supplies wording. No date is ever invented: an item with no deadline goes under "Needs a date" as a question.</p>
   </section>
 

@@ -159,31 +159,95 @@
     toast(dated.length === 1 ? 'Calendar file downloaded' : dated.length + ' deadlines exported');
   }
 
-  /* ---------- board (localStorage) ---------- */
+  /* ---------- board: localStorage, or Supabase when signed in ----------
+     `board` in memory is what the page renders. Every change updates it first (so the page
+     reacts at once), then is saved: to localStorage when signed out, to the board_items table
+     when signed in. If a cloud save fails, the board reloads from the database. */
   var BOARD_KEY = 'duedesk.board.v1';
-  function keyOf(b) { return b.title + '|' + (b.due_iso || b.due_label); }
-  function readBoard() {
+  var board = [];
+  var cloud = { client: null, user: null, ready: false };
+
+  function keyOf(b) { return String(b.title) + '|' + (b.due_iso || b.due_label || ''); }
+  function localRead() {
     try { var l = JSON.parse(localStorage.getItem(BOARD_KEY) || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; }
   }
-  function writeBoard(list) { try { localStorage.setItem(BOARD_KEY, JSON.stringify(list)); } catch (e) {} }
-  function isTracked(it) { var k = keyOf(it); return readBoard().some(function (b) { return keyOf(b) === k; }); }
+  function localWrite(list) { try { localStorage.setItem(BOARD_KEY, JSON.stringify(list)); } catch (e) {} }
+  function signedIn() { return !!(cloud.client && cloud.user); }
+  function isTracked(it) { var k = keyOf(it); return board.some(function (b) { return keyOf(b) === k; }); }
+
+  function toRow(b) {
+    var cut = function (v, n) { return String(v == null ? '' : v).slice(0, n); };
+    return {
+      user_id: cloud.user.id, item_key: cut(keyOf(b), 400), title: cut(b.title || 'Untitled', 200) || 'Untitled',
+      course: cut(b.course, 120), due_iso: b.due_iso || null, due_label: cut(b.due_label, 60), due_phrase: cut(b.due_phrase, 200),
+      route: cut(b.route, 40), score: Math.max(0, Math.min(100, Math.round(Number(b.score) || 0))), done: !!b.done
+    };
+  }
+  function fromRow(r) {
+    return { title: r.title, course: r.course, due_label: r.due_label, due_iso: r.due_iso, due_phrase: r.due_phrase,
+      route: r.route, score: r.score, done: r.done, added: r.created_at, done_at: r.done_at };
+  }
+
+  function cloudFail(what, err) {
+    if (window.console) console.error('DueDesk sync:', what, err);
+    toast('Could not sync (' + what + '). Reloading your board.');
+    loadBoard();
+  }
+  /* Save one change. `work` runs against Supabase when signed in; otherwise the whole board goes to localStorage. */
+  function save(what, work) {
+    if (!signedIn()) { localWrite(board); return; }
+    work(cloud.client.from('board_items')).then(function (r) { if (r && r.error) cloudFail(what, r.error); }, function (e) { cloudFail(what, e); });
+  }
+
+  function loadBoard() {
+    if (!signedIn()) { board = localRead(); renderBoard(); return Promise.resolve(); }
+    setSyncState('loading');
+    return cloud.client.from('board_items')
+      .select('title,course,due_label,due_iso,due_phrase,route,score,done,done_at,created_at')
+      .order('done', { ascending: true }).order('due_iso', { ascending: true, nullsFirst: false }).limit(500)
+      .then(function (r) {
+        if (r.error) throw r.error;
+        board = (r.data || []).map(fromRow);
+        setSyncState('in');
+        renderBoard();
+      }).catch(function (e) {
+        if (window.console) console.error('DueDesk sync: load', e);
+        setSyncState('in', 'Could not load your synced board. Try again in a moment.');
+      });
+  }
+
   function track(it) {
-    var list = readBoard();
-    if (list.some(function (b) { return keyOf(b) === keyOf(it); })) return false;
-    list.push({ title: it.title, course: it.course || '', due_label: it.due_label, due_iso: it.due_iso || null, due_phrase: it.due_phrase || '', route: it.route, score: it.score, done: false, added: new Date().toISOString() });
-    writeBoard(list);
+    if (isTracked(it)) return false;
+    var item = { title: it.title, course: it.course || '', due_label: it.due_label, due_iso: it.due_iso || null, due_phrase: it.due_phrase || '', route: it.route, score: it.score, done: false, added: new Date().toISOString() };
+    board.push(item);
     renderBoard();
+    save('add', function (t) { return t.upsert(toRow(item), { onConflict: 'user_id,item_key', ignoreDuplicates: true }); });
     return true;
   }
-  function updateBoard(k, fn) { writeBoard(fn(readBoard(), k)); renderBoard(); }
+  function setDone(k, done) {
+    board.forEach(function (x) { if (keyOf(x) === k) x.done = done; });
+    renderBoard();
+    save('update', function (t) { return t.update({ done: done }).eq('item_key', k); });
+  }
+  function removeItem(k) {
+    board = board.filter(function (x) { return keyOf(x) !== k; });
+    renderBoard();
+    save('remove', function (t) { return t.delete().eq('item_key', k); });
+  }
+  function clearDone() {
+    board = board.filter(function (b) { return !b.done; });
+    renderBoard();
+    save('clear', function (t) { return t.delete().eq('done', true); });
+  }
 
   function renderBoard() {
-    var list = readBoard(), box = $('board');
+    var list = board.slice(), box = $('board');
     box.innerHTML = '';
     var open = list.filter(function (b) { return !b.done; }).length;
     var doneN = list.length - open;
     $('board-count').textContent = list.length ? open + ' open · ' + doneN + ' done' : 'Nothing tracked';
     $('board-empty').hidden = !!list.length;
+    $('board-empty-where').textContent = signedIn() ? 'It syncs to your account on every device.' : 'Your board stays in this browser' + (cloud.ready ? ' until you sign in.' : ' only.');
     $('board-ics').hidden = !list.some(function (b) { return !b.done && b.due_iso; });
     $('board-clear').hidden = !doneN;
     var pill = $('nav-count'); pill.hidden = !open; pill.textContent = open;
@@ -205,18 +269,118 @@
         (b.route && b.route !== 'Unclear' ? ' · ' + esc(b.route) : '') + '</div></div>' +
         (b.due_iso && !b.done ? '<span class="bcount">' + esc(countdown(b.due_iso)) + '</span>' : '') +
         '<button class="rm" aria-label="Remove ' + esc(b.title) + '" title="Remove">×</button>';
-      row.querySelector('input').addEventListener('change', function (ev) {
-        updateBoard(k, function (l) { l.forEach(function (x) { if (keyOf(x) === k) x.done = ev.target.checked; }); return l; });
-      });
-      row.querySelector('.rm').addEventListener('click', function () {
-        updateBoard(k, function (l) { return l.filter(function (x) { return keyOf(x) !== k; }); });
-        toast('Removed from board');
-      });
+      row.querySelector('input').addEventListener('change', function (ev) { setDone(k, ev.target.checked); });
+      row.querySelector('.rm').addEventListener('click', function () { removeItem(k); toast('Removed from board'); });
       box.appendChild(row);
     });
   }
-  $('board-ics').addEventListener('click', function () { downloadIcs(readBoard().filter(function (b) { return !b.done; }), 'duedesk-board'); });
-  $('board-clear').addEventListener('click', function () { writeBoard(readBoard().filter(function (b) { return !b.done; })); renderBoard(); toast('Cleared finished items'); });
+  $('board-ics').addEventListener('click', function () { downloadIcs(board.filter(function (b) { return !b.done; }), 'duedesk-board'); });
+  $('board-clear').addEventListener('click', function () { clearDone(); toast('Cleared finished items'); });
+
+  /* ---------- sign-in and sync (only when /api/config says Supabase is set up) ---------- */
+  function setSyncState(state, message) {
+    var box = $('sync');
+    box.hidden = !cloud.ready;
+    ['sync-out', 'sync-sent', 'sync-in'].forEach(function (id) { $(id).hidden = true; });
+    if (state === 'out') $('sync-out').hidden = false;
+    if (state === 'sent') $('sync-sent').hidden = false;
+    if (state === 'in' || state === 'loading') {
+      $('sync-in').hidden = false;
+      $('sync-who').textContent = cloud.user ? cloud.user.email : '';
+      $('sync-status').textContent = state === 'loading' ? 'Syncing…' : 'Synced';
+    }
+    $('sync-msg').textContent = message || '';
+    $('sync-msg').hidden = !message;
+  }
+
+  /* First sign-in on this browser: move whatever was tracked locally into the account. */
+  function migrateLocal() {
+    var local = localRead();
+    if (!local.length) return Promise.resolve(0);
+    return cloud.client.from('board_items')
+      .upsert(local.map(toRow), { onConflict: 'user_id,item_key', ignoreDuplicates: true })
+      .then(function (r) { if (r.error) throw r.error; localWrite([]); return local.length; });
+  }
+
+  function onSession(session) {
+    var user = session && session.user ? { id: session.user.id, email: session.user.email || '' } : null;
+    var changed = (user && user.id) !== (cloud.user && cloud.user.id);
+    cloud.user = user;
+    if (/access_token=|error_description=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
+    if (!changed) return;
+    if (!user) { setSyncState('out'); loadBoard(); return; }
+    setSyncState('loading');
+    migrateLocal().then(function (n) {
+      if (n) toast(n === 1 ? 'Moved 1 item to your account' : 'Moved ' + n + ' items to your account');
+    }).catch(function (e) {
+      if (window.console) console.error('DueDesk sync: migrate', e);
+      toast('Signed in, but this browser\'s items could not be moved yet');
+    }).then(loadBoard);
+  }
+
+  function loadScript(src) {
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement('script'); s.src = src; s.async = true;
+      s.onload = resolve; s.onerror = function () { reject(new Error('could not load ' + src)); };
+      document.head.appendChild(s);
+    });
+  }
+
+  function initSync() {
+    /* A link error comes back in the URL hash (for example an expired magic link). */
+    var hashErr = /error_description=([^&]+)/.exec(location.hash);
+    return fetch('api/config').then(function (r) {
+      var ct = r.headers.get('content-type') || '';
+      return r.ok && ct.indexOf('json') !== -1 ? r.json() : { sync: false };
+    }).then(function (cfg) {
+      if (!cfg || !cfg.sync) return;
+      return loadScript('vendor/supabase.js').then(function () {
+        cloud.client = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey, {
+          auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' }
+        });
+        cloud.ready = true;
+        var errText = hashErr ? decodeURIComponent(hashErr[1].replace(/\+/g, ' ')).trim() : '';
+        setSyncState('out', errText ? errText + (/[.!?]$/.test(errText) ? ' ' : '. ') + 'Send a new link.' : '');
+        renderBoard();
+        /* Supabase warns against awaiting its own calls inside this callback, so defer the work. */
+        cloud.client.auth.onAuthStateChange(function (event, session) { setTimeout(function () { onSession(session); }, 0); });
+      });
+    }).catch(function (e) { if (window.console) console.warn('DueDesk sync unavailable:', e && e.message); });
+  }
+
+  $('sync-start').addEventListener('click', function () { $('sync-form').hidden = false; $('sync-start').hidden = true; $('sync-email').focus(); });
+  $('sync-form').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var email = $('sync-email').value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { setSyncState('out', 'Enter a valid email address.'); $('sync-form').hidden = false; $('sync-start').hidden = true; return; }
+    var btn = $('sync-send'); btn.disabled = true; btn.textContent = 'Sending…';
+    cloud.client.auth.signInWithOtp({ email: email, options: { emailRedirectTo: location.origin + location.pathname, shouldCreateUser: true } })
+      .then(function (r) {
+        btn.disabled = false; btn.textContent = 'Email me a link';
+        if (r.error) {
+          var m = /rate|seconds/i.test(r.error.message || '') ? 'Too many links sent just now. Wait a minute and try again.' : (r.error.message || 'Could not send the link.');
+          setSyncState('out', m); $('sync-form').hidden = false; $('sync-start').hidden = true; return;
+        }
+        $('sync-sent-to').textContent = email;
+        setSyncState('sent');
+      });
+  });
+  $('sync-cancel').addEventListener('click', function () { $('sync-form').hidden = true; $('sync-start').hidden = false; setSyncState('out'); });
+  $('sync-again').addEventListener('click', function () { setSyncState('out'); $('sync-form').hidden = false; $('sync-start').hidden = true; });
+  $('sync-out-btn').addEventListener('click', function () { cloud.client.auth.signOut().then(function () { toast('Signed out'); }); });
+  $('sync-delete').addEventListener('click', function () {
+    if (!signedIn()) return;
+    if (!window.confirm('Delete every item on your synced board? This cannot be undone.')) return;
+    cloud.client.from('board_items').delete().eq('user_id', cloud.user.id).then(function (r) {
+      if (r.error) { cloudFail('delete', r.error); return; }
+      board = []; renderBoard(); toast('Your synced data was deleted');
+    });
+  });
+  /* Coming back to the tab picks up changes made on another device. */
+  var lastPull = 0;
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible' && signedIn() && Date.now() - lastPull > 15000) { lastPull = Date.now(); loadBoard(); }
+  });
 
   /* ---------- rendering: deadlines ---------- */
   function bar(label, value, max) {
@@ -504,6 +668,7 @@
 
   renderChips();
   updateCounts();
-  renderBoard();
+  loadBoard();
+  initSync();
   setInterval(renderBoard, 60000);
 })();
