@@ -1,4 +1,14 @@
 {
   "outputDirectory": "public",
-  "functions": { "api/plan.js": { "maxDuration": 60 } }
+  "functions": {
+    "api/plan.js": {
+      "maxDuration": 60
+    },
+    "api/library-ingest.js": {
+      "maxDuration": 300
+    },
+    "api/study.js": {
+      "maxDuration": 60
+    }
+  }
 }

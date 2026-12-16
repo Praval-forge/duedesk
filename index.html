@@ -45,6 +45,9 @@
       <button class="mode-btn" data-mode="check" role="tab" aria-selected="false" id="tab-check">
         <span class="mode-t">Check my draft</span><span class="mode-s">your work vs. the rubric</span>
       </button>
+      <button class="mode-btn" data-mode="study" role="tab" aria-selected="false" id="tab-study">
+        <span class="mode-t">Study</span><span class="mode-s">with your class materials</span>
+      </button>
     </div>
 
     <div class="field">
@@ -61,6 +64,17 @@
         <span class="counter" id="draft-count">0 words</span>
       </div>
       <textarea id="draft" rows="9" placeholder="Paste the draft you wrote. DueDesk marks it against the brief and points at gaps. It will not rewrite a word of it."></textarea>
+    </div>
+
+    <div class="study-fields" id="study-field" hidden>
+      <div class="field">
+        <div class="field-head"><label for="study-q" class="label">Your question <span class="opt">optional</span></label></div>
+        <input type="text" id="study-q" class="text-in" maxlength="1000" placeholder="e.g. How do I know if a company has too much debt?">
+      </div>
+      <div class="field">
+        <div class="field-head"><label for="study-course" class="label">Search in</label></div>
+        <select id="study-course" class="text-in"><option value="">All my courses</option></select>
+      </div>
     </div>
 
     <div class="examples" id="examples">
@@ -125,6 +139,31 @@
     <div id="board" class="board"></div>
     <div class="board-empty" id="board-empty">
       <p><strong>Nothing tracked yet.</strong> Triage a message, then hit <em>Track</em> on anything you want to keep. <span id="board-empty-where">Your board stays in this browser only.</span></p>
+    </div>
+  </section>
+
+  <section class="library-section" id="library-section" hidden>
+    <div class="board-head">
+      <div>
+        <h2>Class library</h2>
+        <span class="count" id="lib-count">Lectures and resources Study mode can search</span>
+      </div>
+    </div>
+    <div class="lib-signin" id="lib-signin">
+      <p>Sign in on your board above to build a class library. Upload lecture recordings, slides and notes. Gemini reads them once, and Study mode cites them by page and timestamp.</p>
+    </div>
+    <div id="lib-main" hidden>
+      <form class="lib-upload" id="lib-form">
+        <div class="lib-row">
+          <input type="text" id="lib-course" class="text-in" list="lib-courses" maxlength="80" placeholder="Course, e.g. Business Finance" required>
+          <datalist id="lib-courses"></datalist>
+          <label class="file-btn"><input type="file" id="lib-files" multiple accept=".pdf,.txt,.md,audio/*,video/*,application/pdf,text/plain,text/markdown"><span id="lib-files-label">Choose files</span></label>
+          <button class="primary sm" type="submit" id="lib-add">Add to library</button>
+        </div>
+        <p class="small lib-hint">PDF slides or readings, plain-text notes, and class recordings (MP3, M4A, WAV, MP4). Up to 50 MB each. Export PowerPoint and Word files to PDF first.</p>
+      </form>
+      <div id="lib-list" class="lib-list"></div>
+      <p class="board-empty" id="lib-empty"><strong>Your library is empty.</strong> Add a lecture recording or a set of slides to start.</p>
     </div>
   </section>
 
