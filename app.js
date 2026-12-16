@@ -20,8 +20,12 @@
     },
     check: {
       sample: { label: 'Sample brief + draft', text: null }
+    },
+    study: {
+      report: { label: 'Finance report brief', text: null }
     }
   };
+  EXAMPLES.study.report.text = EXAMPLES.brief.report.text;
   EXAMPLES.check.sample.text = EXAMPLES.brief.report.text;
   var SAMPLE_DRAFT = "Capital structure of Tata Steel, FY24\n\nTata Steel funds itself mostly with debt. In FY24 its net debt was high relative to its equity and the debt to equity ratio rose compared to the year before, mainly because of borrowing for the European operations. Interest costs went up as rates rose.\n\nThe company also has a lot of retained earnings but paid a dividend anyway. This means less cash was available to pay down loans.\n\nI think the company is too reliant on debt and this is risky if steel prices fall.";
 
@@ -43,6 +47,12 @@
       button: 'Check my draft', busy: 'Checking…', hint: 'Model marks against the rubric · code counts the words',
       guard: 'Draft check gives feedback on work you wrote. It points at gaps and never supplies wording, so what you hand in stays yours.', strong: true,
       loading: ['Reading the brief…', 'Marking your draft against each criterion…']
+    },
+    study: {
+      label: 'The assignment', placeholder: 'Paste the assignment you want to understand...',
+      button: 'Study with my class', busy: 'Searching…', hint: 'Searches your lectures and resources · cites where each idea was taught',
+      guard: 'Study mode explains what the assignment tests and where your class covered it, with page and timestamp references. It does not write the assignment.', strong: true,
+      loading: ['Searching your lectures and resources…', 'Working out what this assignment tests…']
     }
   };
 
@@ -101,6 +111,7 @@
     $('guard').textContent = cfg.guard;
     $('guard').classList.toggle('strong', cfg.strong);
     $('draft-field').hidden = m !== 'check';
+    $('study-field').hidden = m !== 'study';
     /* Only clear the box if it still holds an example: never throw away what someone pasted. */
     if (msg.value && msg.value === lastExample) { msg.value = ''; lastExample = ''; }
     renderChips();
@@ -308,7 +319,9 @@
     cloud.user = user;
     if (/access_token=|error_description=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
     if (!changed) return;
+    showLibrary();
     if (!user) { setSyncState('out'); loadBoard(); return; }
+    loadLibrary();
     setSyncState('loading');
     migrateLocal().then(function (n) {
       if (n) toast(n === 1 ? 'Moved 1 item to your account' : 'Moved ' + n + ' items to your account');
@@ -339,6 +352,7 @@
           auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' }
         });
         cloud.ready = true;
+        showLibrary();
         var errText = hashErr ? decodeURIComponent(hashErr[1].replace(/\+/g, ' ')).trim() : '';
         setSyncState('out', errText ? errText + (/[.!?]$/.test(errText) ? ' ' : '. ') + 'Send a new link.' : '');
         renderBoard();
@@ -380,6 +394,144 @@
   var lastPull = 0;
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'visible' && signedIn() && Date.now() - lastPull > 15000) { lastPull = Date.now(); loadBoard(); }
+  });
+
+  /* ---------- class library (Supabase storage + Gemini reading) ---------- */
+  var library = [];
+  var libPoll = null;
+  var STATUS_TEXT = { uploading: 'Uploading…', queued: 'Waiting to be read…', reading: 'Reading… recordings can take a few minutes', ready: 'Ready', partial: 'Partly read', failed: 'Failed' };
+  var KIND_LABEL = { recording: 'Recording', document: 'PDF', text: 'Notes' };
+  var EXT_MIME = { pdf: 'application/pdf', txt: 'text/plain', md: 'text/markdown', mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', aac: 'audio/aac', ogg: 'audio/ogg', flac: 'audio/flac', webm: 'video/webm', mp4: 'video/mp4', mov: 'video/quicktime', mpeg: 'video/mpeg' };
+
+  function mimeOf(file) {
+    var ext = (file.name.split('.').pop() || '').toLowerCase();
+    return file.type || EXT_MIME[ext] || '';
+  }
+  function kindOfMime(m) {
+    if (m === 'application/pdf') return 'document';
+    if (m === 'text/plain' || m === 'text/markdown') return 'text';
+    if (/^(audio|video)\//.test(m)) return 'recording';
+    return null;
+  }
+  function accessToken() {
+    return cloud.client.auth.getSession().then(function (r) { return r.data && r.data.session ? r.data.session.access_token : ''; });
+  }
+  function fmtSize(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+
+  function showLibrary() {
+    $('library-section').hidden = !cloud.ready;
+    $('lib-signin').hidden = signedIn();
+    $('lib-main').hidden = !signedIn();
+    if (!signedIn()) { library = []; renderLibrary(); }
+  }
+
+  function loadLibrary() {
+    if (!signedIn()) { showLibrary(); return Promise.resolve(); }
+    return cloud.client.from('materials').select('id,course,title,kind,size_bytes,storage_path,status,error,chunk_count,created_at')
+      .order('course', { ascending: true }).order('created_at', { ascending: false }).limit(500)
+      .then(function (r) {
+        if (r.error) throw r.error;
+        library = r.data || [];
+        renderLibrary();
+      }).catch(function (e) { if (window.console) console.error('DueDesk library: load', e); });
+  }
+
+  function renderLibrary() {
+    var list = $('lib-list'); list.innerHTML = '';
+    var courses = [];
+    library.forEach(function (m) { if (courses.indexOf(m.course) === -1) courses.push(m.course); });
+    $('lib-empty').hidden = !!library.length;
+    var ready = library.filter(function (m) { return m.status === 'ready' || m.status === 'partial'; });
+    $('lib-count').textContent = library.length ? ready.length + ' of ' + library.length + ' ready · ' + courses.length + ' course' + (courses.length === 1 ? '' : 's') : 'Lectures and resources Study mode can search';
+    $('lib-courses').innerHTML = courses.map(function (c) { return '<option value="' + esc(c) + '">'; }).join('');
+    var sel = $('study-course'), cur = sel.value;
+    sel.innerHTML = '<option value="">All my courses</option>' + courses.filter(Boolean).map(function (c) { return '<option' + (c === cur ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('');
+
+    courses.forEach(function (c) {
+      var group = el('div', 'lib-group');
+      group.appendChild(el('div', 'lib-course', esc(c || 'No course')));
+      library.filter(function (m) { return m.course === c; }).forEach(function (m) {
+        var busy = /^(uploading|queued|reading)$/.test(m.status);
+        var st = STATUS_TEXT[m.status] || m.status;
+        if (m.status === 'ready' || m.status === 'partial') st += ' · ' + m.chunk_count + ' passage' + (m.chunk_count === 1 ? '' : 's');
+        var row = el('div', 'lib-item s-' + m.status);
+        row.innerHTML =
+          '<span class="lib-kind k-' + m.kind + '">' + esc(KIND_LABEL[m.kind] || m.kind) + '</span>' +
+          '<div class="lib-main"><div class="lib-title">' + esc(m.title) + '</div>' +
+          '<div class="lib-status">' + (busy ? '<span class="dot"></span>' : '') + esc(st) + (m.size_bytes ? ' · ' + fmtSize(m.size_bytes) : '') +
+          (m.error ? '<span class="lib-err"> · ' + esc(m.error) + '</span>' : '') + '</div></div>' +
+          (m.status === 'failed' ? '<button class="ghost sm" data-a="retry">Retry</button>' : '') +
+          '<button class="rm" data-a="rm" aria-label="Remove ' + esc(m.title) + '" title="Remove">×</button>';
+        var retry = row.querySelector('[data-a="retry"]');
+        if (retry) retry.addEventListener('click', function () { ingest(m.id); });
+        row.querySelector('[data-a="rm"]').addEventListener('click', function () { removeMaterial(m); });
+        group.appendChild(row);
+      });
+      list.appendChild(group);
+    });
+
+    var anyBusy = library.some(function (m) { return /^(uploading|queued|reading)$/.test(m.status); });
+    if (anyBusy && !libPoll) libPoll = setInterval(loadLibrary, 5000);
+    if (!anyBusy && libPoll) { clearInterval(libPoll); libPoll = null; }
+  }
+
+  function ingest(id) {
+    library.forEach(function (m) { if (m.id === id) { m.status = 'reading'; m.error = ''; } });
+    renderLibrary();
+    return accessToken().then(function (tok) {
+      return fetch('api/library-ingest', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ materialId: id }) });
+    }).then(function (r) { return r.json().catch(function () { return { ok: false, error: 'Server error ' + r.status }; }); })
+      .then(function (d) { if (!d.ok) toast('Could not read a file: ' + (d.error || 'unknown error')); })
+      .catch(function () { toast('Could not reach the server to read the file'); })
+      .then(loadLibrary);
+  }
+
+  function uploadOne(file, course) {
+    var mime = mimeOf(file), kind = kindOfMime(mime);
+    if (!kind) { toast(file.name + ': this file type is not supported. Export it to PDF.'); return Promise.resolve(); }
+    if (file.size > 50 * 1024 * 1024) { toast(file.name + ' is over 50 MB. Upload the audio only, or a shorter part.'); return Promise.resolve(); }
+    var title = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 200) || 'Untitled';
+    var t = cloud.client.from('materials');
+    return t.insert({ user_id: cloud.user.id, course: course, title: title, kind: kind, mime_type: mime, size_bytes: file.size, status: 'uploading' }).select('id').single()
+      .then(function (r) {
+        if (r.error) throw r.error;
+        var id = r.data.id;
+        library.unshift({ id: id, course: course, title: title, kind: kind, size_bytes: file.size, status: 'uploading', chunk_count: 0, error: '' });
+        renderLibrary();
+        var path = cloud.user.id + '/' + id + '/' + file.name.replace(/[^\w.\-]+/g, '_').slice(-120);
+        return cloud.client.storage.from('materials').upload(path, file, { contentType: mime, upsert: true }).then(function (u) {
+          if (u.error) {
+            return t.update({ status: 'failed', error: String(u.error.message || 'upload failed').slice(0, 280) }).eq('id', id).then(function () { throw u.error; });
+          }
+          return t.update({ storage_path: path, status: 'queued' }).eq('id', id).then(function (r2) { if (r2.error) throw r2.error; return ingest(id); });
+        });
+      })
+      .catch(function (e) { if (window.console) console.error('DueDesk library: upload', e); toast('Upload failed: ' + file.name); loadLibrary(); });
+  }
+
+  function removeMaterial(m) {
+    if (!window.confirm('Remove "' + m.title + '" from your library?')) return;
+    library = library.filter(function (x) { return x.id !== m.id; });
+    renderLibrary();
+    var done = m.storage_path ? cloud.client.storage.from('materials').remove([m.storage_path]) : Promise.resolve({});
+    done.then(function () { return cloud.client.from('materials').delete().eq('id', m.id); })
+      .then(function (r) { if (r && r.error) throw r.error; toast('Removed from your library'); })
+      .catch(function (e) { if (window.console) console.error('DueDesk library: remove', e); toast('Could not remove it. Try again.'); loadLibrary(); });
+  }
+
+  $('lib-files').addEventListener('change', function () {
+    var n = this.files.length;
+    $('lib-files-label').textContent = n ? n + ' file' + (n === 1 ? '' : 's') + ' chosen' : 'Choose files';
+  });
+  $('lib-form').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var course = $('lib-course').value.trim(), files = Array.prototype.slice.call($('lib-files').files);
+    if (!course) { $('lib-course').focus(); return; }
+    if (!files.length) { toast('Choose at least one file'); return; }
+    var btn = $('lib-add'); btn.disabled = true; btn.textContent = 'Adding…';
+    $('lib-files').value = ''; $('lib-files-label').textContent = 'Choose files';
+    files.reduce(function (p, f) { return p.then(function () { return uploadOne(f, course); }); }, Promise.resolve())
+      .then(function () { btn.disabled = false; btn.textContent = 'Add to library'; });
   });
 
   /* ---------- rendering: deadlines ---------- */
@@ -596,6 +748,63 @@
     if (c.strengths.length) sec('Already working', el('div', 'panel', ul(c.strengths, 'qlist good')));
   }
 
+
+  /* ---------- rendering: study ---------- */
+  function renderStudy(data) {
+    result.innerHTML = '';
+    if (data.empty) {
+      result.appendChild(banner('Study', 'Nothing to search yet', 'Study mode answers only from your own class materials'));
+      var n = el('div', 'note', esc(data.note));
+      result.appendChild(n);
+      var go2 = el('div', 'bulk', '<a class="ghost sm" href="#library-section">Open your class library</a>');
+      result.appendChild(go2);
+      return;
+    }
+    var s = data.study;
+    var byId = {};
+    s.sources.forEach(function (x) { byId[x.id] = x; });
+    var chips = function (ids) {
+      return (ids || []).filter(function (id) { return byId[id]; }).map(function (id) {
+        var x = byId[id];
+        return '<a class="src" href="#src-' + id + '" title="' + esc(x.title) + '"><span class="src-id">' + id + '</span>' + esc(x.title.length > 34 ? x.title.slice(0, 33) + '…' : x.title) + ' · ' + esc(x.locator) + '</a>';
+      }).join('');
+    };
+    result.appendChild(banner('Study plan', s.overview || 'What this assignment tests',
+      'Grounded in ' + data.searched + ' passage' + (data.searched === 1 ? '' : 's') + ' from your class · read by ' + esc(data.model || 'model') + ' · explains, does not write'));
+    if (s.declined) result.appendChild(el('div', 'note', esc(s.declined)));
+
+    if (s.map.length) {
+      var mbox = el('div', 'panel');
+      mbox.innerHTML = s.map.map(function (m) {
+        return '<div class="map-row"><div class="map-part">' + esc(m.part) + '</div><div class="srcs">' + (chips(m.sources) || '<span class="small">Not found in your materials</span>') + '</div></div>';
+      }).join('');
+      sec('Where your class covered it', mbox);
+    }
+    if (s.concepts.length) {
+      var cbox = el('div');
+      s.concepts.forEach(function (c) {
+        cbox.appendChild(el('div', 'concept', '<div class="concept-n">' + esc(c.name) + '</div><p>' + esc(c.explanation) + '</p><div class="srcs">' + chips(c.sources) + '</div>'));
+      });
+      sec('Concepts to understand', cbox);
+    }
+    if (s.answer && s.answer.text) {
+      sec('Your question', el('div', 'concept', '<p>' + esc(s.answer.text) + '</p><div class="srcs">' + chips(s.answer.sources) + '</div>'));
+    }
+    if (s.practice.length) {
+      var ol = el('ol', 'steps');
+      s.practice.forEach(function (q, i) { ol.appendChild(el('li', null, '<span class="rank">' + (i + 1) + '</span><div><div class="t">' + esc(q.question) + '</div><div class="srcs">' + chips(q.sources) + '</div></div>')); });
+      sec('Practice on the same ideas', ol);
+    }
+    if (s.gaps.length) sec('Not in your class materials', el('div', 'panel', ul(s.gaps) + '<p class="small">Ask your instructor or check the readings: the agent will not fill these from outside your class.</p>'));
+    if (s.sources.length) {
+      var sbox = el('div');
+      s.sources.forEach(function (x) {
+        sbox.appendChild(el('details', 'source', '<summary id="src-' + x.id + '"><span class="src-id">' + x.id + '</span><span class="src-t">' + esc(x.title) + '</span><span class="src-l">' + esc(x.course ? x.course + ' · ' : '') + esc(x.locator) + '</span></summary><p class="quote">“' + esc(x.excerpt) + '”</p>'));
+      });
+      sec('Sources from your class', sbox);
+    }
+  }
+
   /* ---------- run ---------- */
   function loading() {
     result.hidden = false;
@@ -627,7 +836,8 @@
       result.hidden = false;
       if (!data) { showError('That did not work. Try again.'); return; }
       if (data.ok === false && data.error) { showError(data.error); return; }
-      if (data.mode === 'brief') renderBrief(data);
+      if (data.mode === 'study') renderStudy(data);
+      else if (data.mode === 'brief') renderBrief(data);
       else if (data.mode === 'check') renderCheck(data);
       else if (data.items) render(data);
       else showError('That did not work. Try again.');
@@ -638,6 +848,16 @@
       var p = runMode === 'brief' ? E.planBrief(text, opts) : runMode === 'check' ? E.checkDraft(text, d, opts) : E.triage(text, opts);
       p.then(done).catch(function (err) { finish(); showError('Could not reach a model just now. ' + (err && err.message || '')); });
     };
+
+    if (runMode === 'study') {
+      if (!signedIn()) { finish(); showError(cloud.ready ? 'Study mode searches your own class library. Sign in on your board below, then add your lectures and resources.' : 'Study mode needs the class library, which is not set up on this site yet.'); return; }
+      accessToken().then(function (tok) {
+        return fetch('api/study', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok },
+          body: JSON.stringify({ assignment: text, question: $('study-q').value.trim(), course: $('study-course').value }) });
+      }).then(function (r) { return r.json().catch(function () { return { ok: false, error: 'Server error ' + r.status }; }); })
+        .then(done).catch(function () { finish(); showError('Could not reach the server. Try again.'); });
+      return;
+    }
 
     fetch('api/plan', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },

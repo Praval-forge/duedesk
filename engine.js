@@ -666,6 +666,8 @@
     scoreItem: scoreItem,
     buildPlan: buildPlan,
     rulesExtract: rulesExtract,
+    callModelForServer: callModel,
+    extractJSONForServer: extractJSON,
     wordLimit: wordLimit,
     countWords: countWords,
     shapeCheck: shapeCheck,
