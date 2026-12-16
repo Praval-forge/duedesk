@@ -4,322 +4,506 @@
   'use strict';
   var E = window.DueDeskEngine;
   var $ = function (id) { return document.getElementById(id); };
-  var msg = $('msg'), go = $('go'), result = $('result'), hint = $('hint');
+  var msg = $('msg'), draft = $('draft'), go = $('go'), result = $('result'), hint = $('hint');
+  var TZ = -new Date().getTimezoneOffset();
 
-  var BRIEF = {
-    report: "Assignment brief - Business Finance (Individual).\n\nTask: Analyse a listed company's capital structure and recommend one change.\nDeliverable: a 1,200-word report (plus or minus 10%) in PDF, submitted on Nexus, and a 5-slide summary uploaded to the same submission.\nMarks: Analysis 40, Recommendation 30, Use of evidence 20, Presentation 10.\nNotes: Use the FY24 annual report. Cite at least three sources. Late submissions lose 10% per day. Group work is not allowed.",
-    lab: "Applied AI - Lab brief 4.\n\nBuild a small agent that helps with one daily task. Submit: a one-page problem statement, a working link, and a 6-slide deck. Marks: problem framing 25, working build 35, presentation 20, reflection 20. Individually assessed. The deck must not be AI generated. Due before the viva."
-  };
-
+  /* ---------- examples ---------- */
   var EXAMPLES = {
-    group: "Vinay sir reminder: Data Strategy workbook 3 due sat 19 dec, late submissions allowed till 26 dec with penalty. Business Finance end term has to go on nexus before tomorrow 10 AM and you MUST fill the google form too otherwise it is not counted. Applied AI quiz 7 was in class on 9 dec, not scored, ignore.",
-    email: "Dear students,\n\nThe Communication Evaluation has been moved to next friday. Attendance is mandatory and it counts toward your FRS score. There is no extension.\n\nSeparately, the Startup Leader reflection (500 words) is due tomorrow 5 PM by email to the TA. Late work will not be accepted.\n\nRegards,\nCourse office",
-    portal: "New items on your portal.\n\n1. Applied AI - Mid term (Advanced track) - 25 marks - Individual - due in 4 days.\n2. Business Finance - Business Model submission - replaceable until 8 Dec.\n3. Communication Workshop attendance - Saturday 9:30 AM, mandatory.\n4. Library book return - when you get a chance."
+    deadline: {
+      group: { label: 'Class group message', text: "Vinay sir reminder: Data Strategy workbook 3 due sat 19 dec, late submissions allowed till 26 dec with penalty. Business Finance end term has to go on nexus before tomorrow 10 AM and you MUST fill the google form too otherwise it is not counted. Applied AI quiz 7 was in class on 9 dec, not scored, ignore." },
+      email: { label: "Professor's email", text: "Dear students,\n\nThe Communication Evaluation has been moved to next friday. Attendance is mandatory and it counts toward your FRS score. There is no extension.\n\nSeparately, the Startup Leader reflection (500 words) is due tomorrow 5 PM by email to the TA. Late work will not be accepted.\n\nRegards,\nCourse office" },
+      portal: { label: 'Portal notice', text: "New items on your portal.\n\n1. Applied AI - Mid term (Advanced track) - 25 marks - Individual - due in 4 days.\n2. Business Finance - Business Model submission - replaceable until 8 Dec.\n3. Communication Workshop attendance - Saturday 9:30 AM, mandatory.\n4. Library book return - when you get a chance." }
+    },
+    brief: {
+      report: { label: 'Finance report brief', text: "Assignment brief - Business Finance (Individual).\n\nTask: Analyse a listed company's capital structure and recommend one change.\nDeliverable: a 1,200-word report (plus or minus 10%) in PDF, submitted on Nexus, and a 5-slide summary uploaded to the same submission.\nMarks: Analysis 40, Recommendation 30, Use of evidence 20, Presentation 10.\nNotes: Use the FY24 annual report. Cite at least three sources. Late submissions lose 10% per day. Group work is not allowed. Due Fri 8 Jan, 11:59 PM." },
+      lab: { label: 'AI lab brief', text: "Applied AI - Lab brief 4.\n\nBuild a small agent that helps with one daily task. Submit: a one-page problem statement, a working link, and a 6-slide deck. Marks: problem framing 25, working build 35, presentation 20, reflection 20. Individually assessed. The deck must not be AI generated. Due before the viva." }
+    },
+    check: {
+      sample: { label: 'Sample brief + draft', text: null }
+    }
+  };
+  EXAMPLES.check.sample.text = EXAMPLES.brief.report.text;
+  var SAMPLE_DRAFT = "Capital structure of Tata Steel, FY24\n\nTata Steel funds itself mostly with debt. In FY24 its net debt was high relative to its equity and the debt to equity ratio rose compared to the year before, mainly because of borrowing for the European operations. Interest costs went up as rates rose.\n\nThe company also has a lot of retained earnings but paid a dividend anyway. This means less cash was available to pay down loans.\n\nI think the company is too reliant on debt and this is risky if steel prices fall.";
+
+  var MODES = {
+    deadline: {
+      label: 'The message', placeholder: 'Paste a WhatsApp forward, an email, or a portal notice...',
+      button: 'Triage this', busy: 'Reading…', hint: 'Model reads the text · rules decide the dates and the order',
+      guard: 'DueDesk plans work. It does not write your coursework.', strong: false,
+      loading: ['Reading the message…', 'Resolving dates against your clock…']
+    },
+    brief: {
+      label: 'The brief', placeholder: 'Paste an assignment brief, rubric, or lab sheet...',
+      button: 'Plan the work', busy: 'Planning…', hint: 'Model reads the brief · code checks the marks and the word limit',
+      guard: 'This plans the work around a brief. It does not write the assignment, and it will not draft anything you could submit.', strong: true,
+      loading: ['Reading the brief…', 'Working out what is being marked…']
+    },
+    check: {
+      label: 'The brief', placeholder: 'Paste the assignment brief or rubric your draft is answering...',
+      button: 'Check my draft', busy: 'Checking…', hint: 'Model marks against the rubric · code counts the words',
+      guard: 'Draft check gives feedback on work you wrote. It points at gaps and never supplies wording, so what you hand in stays yours.', strong: true,
+      loading: ['Reading the brief…', 'Marking your draft against each criterion…']
+    }
   };
 
   var mode = 'deadline';
   var modeBtns = document.querySelectorAll('.mode-btn');
-
-  function setMode(m) {
-    mode = m;
-    Array.prototype.forEach.call(modeBtns, function (b) {
-      var on = b.getAttribute('data-mode') === m;
-      b.classList.toggle('is-on', on);
-      b.setAttribute('aria-selected', on ? 'true' : 'false');
-    });
-    var label = document.getElementById('input-label');
-    var guard = document.getElementById('guard');
-    if (m === 'brief') {
-      msg.placeholder = 'Paste an assignment brief, rubric, or lab sheet...';
-      label.textContent = 'The brief';
-      go.textContent = 'Plan the work';
-      hint.textContent = 'Model reads the brief · code does the marks arithmetic';
-      guard.textContent = 'This plans the work. It does not write the assignment, and it will not draft anything you could submit.';
-      guard.classList.add('strong');
-    } else {
-      msg.placeholder = 'Paste a WhatsApp forward, an email, or a portal notice...';
-      label.textContent = 'The message';
-      go.textContent = 'Triage this';
-      hint.textContent = 'Model reads the text · rules decide the dates and the order';
-      guard.textContent = 'DueDesk plans work. It does not write your coursework.';
-      guard.classList.remove('strong');
-    }
-    result.hidden = true;
-  }
+  var lastExample = '';
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
     });
   }
+  function el(tag, cls, html) { var n = document.createElement(tag); if (cls) n.className = cls; if (html != null) n.innerHTML = html; return n; }
+
+  var toastTimer;
+  function toast(text) {
+    var t = $('toast'); t.textContent = text; t.hidden = false;
+    requestAnimationFrame(function () { t.classList.add('on'); });
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove('on'); setTimeout(function () { t.hidden = true; }, 250); }, 2200);
+  }
+
+  /* ---------- mode switching ---------- */
+  function renderChips() {
+    var box = $('examples');
+    box.innerHTML = '<span class="examples-l">Try:</span>';
+    Object.keys(EXAMPLES[mode]).forEach(function (k) {
+      var b = el('button', 'chip', esc(EXAMPLES[mode][k].label));
+      b.addEventListener('click', function () { fillExample(k); });
+      box.appendChild(b);
+    });
+  }
+
+  function fillExample(k) {
+    var ex = EXAMPLES[mode][k];
+    msg.value = ex.text;
+    lastExample = ex.text;
+    if (mode === 'check') draft.value = SAMPLE_DRAFT;
+    updateCounts();
+    msg.focus();
+  }
+
+  function setMode(m) {
+    mode = m;
+    var cfg = MODES[m];
+    Array.prototype.forEach.call(modeBtns, function (b) {
+      var on = b.getAttribute('data-mode') === m;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    $('input-label').textContent = cfg.label;
+    msg.placeholder = cfg.placeholder;
+    msg.rows = m === 'check' ? 5 : 7;
+    go.textContent = cfg.button;
+    hint.textContent = cfg.hint;
+    $('guard').textContent = cfg.guard;
+    $('guard').classList.toggle('strong', cfg.strong);
+    $('draft-field').hidden = m !== 'check';
+    /* Only clear the box if it still holds an example: never throw away what someone pasted. */
+    if (msg.value && msg.value === lastExample) { msg.value = ''; lastExample = ''; }
+    renderChips();
+    updateCounts();
+    result.hidden = true;
+  }
+
+  function updateCounts() {
+    var n = msg.value.length;
+    $('msg-count').textContent = n ? n.toLocaleString() + ' / 6,000' : '';
+    $('msg-count').classList.toggle('warn', n > 6000);
+    var w = E.countWords(draft.value);
+    $('draft-count').textContent = w.toLocaleString() + ' word' + (w === 1 ? '' : 's');
+  }
+
+  /* ---------- time helpers ---------- */
+  function countdown(iso) {
+    if (!iso) return '';
+    var ms = new Date(iso).getTime() - Date.now();
+    var past = ms < 0; ms = Math.abs(ms);
+    var h = Math.floor(ms / 3600000), d = Math.floor(h / 24);
+    var s = d >= 2 ? d + ' days' : d === 1 ? '1 day ' + (h - 24) + 'h' : h >= 1 ? h + 'h ' + Math.floor((ms % 3600000) / 60000) + 'm' : Math.max(1, Math.floor(ms / 60000)) + ' min';
+    return past ? s + ' overdue' : 'in ' + s;
+  }
+
+  /* ---------- calendar (.ics) ---------- */
+  function icsDate(d) { return d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, ''); }
+  function icsText(s) { return String(s || '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/[,;]/g, function (c) { return '\\' + c; }); }
+  function buildIcs(items) {
+    var lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//DueDesk//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+    var stamp = icsDate(new Date());
+    items.forEach(function (it, i) {
+      if (!it.due_iso) return;
+      var end = new Date(it.due_iso), start = new Date(end.getTime() - 30 * 60000);
+      lines.push('BEGIN:VEVENT',
+        'UID:' + icsDate(end) + '-' + i + '-' + Math.random().toString(36).slice(2, 8) + '@duedesk',
+        'DTSTAMP:' + stamp, 'DTSTART:' + icsDate(start), 'DTEND:' + icsDate(end),
+        'SUMMARY:' + icsText('Due: ' + it.title),
+        'DESCRIPTION:' + icsText([it.course, it.route && it.route !== 'Unclear' ? 'Submit via: ' + it.route : 'Where to submit is not stated', it.due_phrase ? 'Original wording: "' + it.due_phrase + '"' : ''].filter(Boolean).join('\n')),
+        'BEGIN:VALARM', 'TRIGGER:-P1D', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsText(it.title + ' is due tomorrow'), 'END:VALARM',
+        'BEGIN:VALARM', 'TRIGGER:-PT3H', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsText(it.title + ' is due in 3 hours'), 'END:VALARM',
+        'END:VEVENT');
+    });
+    lines.push('END:VCALENDAR');
+    return lines.join('\r\n');
+  }
+  function downloadIcs(items, name) {
+    var dated = items.filter(function (i) { return i.due_iso; });
+    if (!dated.length) { toast('Nothing with a date to export'); return; }
+    var blob = new Blob([buildIcs(dated)], { type: 'text/calendar' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name + '.ics';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    toast(dated.length === 1 ? 'Calendar file downloaded' : dated.length + ' deadlines exported');
+  }
 
   /* ---------- board (localStorage) ---------- */
   var BOARD_KEY = 'duedesk.board.v1';
+  function keyOf(b) { return b.title + '|' + (b.due_iso || b.due_label); }
   function readBoard() {
-    try { return JSON.parse(localStorage.getItem(BOARD_KEY) || '[]'); } catch (e) { return []; }
+    try { var l = JSON.parse(localStorage.getItem(BOARD_KEY) || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; }
   }
-  function writeBoard(list) {
-    try { localStorage.setItem(BOARD_KEY, JSON.stringify(list)); } catch (e) {}
-  }
-  function track(item) {
+  function writeBoard(list) { try { localStorage.setItem(BOARD_KEY, JSON.stringify(list)); } catch (e) {} }
+  function isTracked(it) { var k = keyOf(it); return readBoard().some(function (b) { return keyOf(b) === k; }); }
+  function track(it) {
     var list = readBoard();
-    if (list.some(function (b) { return b.title === item.title && b.due_label === item.due_label; })) return;
-    list.push({ title: item.title, due_label: item.due_label, route: item.route, score: item.score, done: false, added: new Date().toISOString() });
+    if (list.some(function (b) { return keyOf(b) === keyOf(it); })) return false;
+    list.push({ title: it.title, course: it.course || '', due_label: it.due_label, due_iso: it.due_iso || null, due_phrase: it.due_phrase || '', route: it.route, score: it.score, done: false, added: new Date().toISOString() });
     writeBoard(list);
     renderBoard();
+    return true;
   }
+  function updateBoard(k, fn) { writeBoard(fn(readBoard(), k)); renderBoard(); }
+
   function renderBoard() {
-    var list = readBoard(), box = $('board'), empty = $('board-empty'), count = $('board-count');
+    var list = readBoard(), box = $('board');
     box.innerHTML = '';
     var open = list.filter(function (b) { return !b.done; }).length;
-    count.textContent = open + ' open · ' + list.length + ' tracked';
-    empty.style.display = list.length ? 'none' : 'block';
-    list.sort(function (a, b) { return (a.done - b.done) || (b.score - a.score); });
-    list.forEach(function (b, idx) {
-      var row = document.createElement('div');
-      row.className = 'brow' + (b.done ? ' done' : '');
+    var doneN = list.length - open;
+    $('board-count').textContent = list.length ? open + ' open · ' + doneN + ' done' : 'Nothing tracked';
+    $('board-empty').hidden = !!list.length;
+    $('board-ics').hidden = !list.some(function (b) { return !b.done && b.due_iso; });
+    $('board-clear').hidden = !doneN;
+    var pill = $('nav-count'); pill.hidden = !open; pill.textContent = open;
+
+    list.sort(function (a, b) {
+      if (a.done !== b.done) return a.done ? 1 : -1;
+      if (a.due_iso && b.due_iso) return a.due_iso < b.due_iso ? -1 : 1;
+      if (a.due_iso || b.due_iso) return a.due_iso ? -1 : 1;
+      return (b.score || 0) - (a.score || 0);
+    });
+    list.forEach(function (b) {
+      var k = keyOf(b);
+      var past = b.due_iso && new Date(b.due_iso).getTime() < Date.now();
+      var soon = b.due_iso && !past && new Date(b.due_iso).getTime() - Date.now() < 24 * 3600000;
+      var row = el('div', 'brow' + (b.done ? ' done' : '') + (!b.done && past ? ' past' : '') + (!b.done && soon ? ' soon' : ''));
       row.innerHTML =
-        '<input type="checkbox" ' + (b.done ? 'checked' : '') + ' aria-label="done">' +
-        '<div><div class="bt">' + esc(b.title) + '</div><div class="bd">' + esc(b.due_label) + (b.route && b.route !== 'Unclear' ? ' · ' + esc(b.route) : '') + '</div></div>' +
-        '<button class="rm" aria-label="remove">×</button>';
+        '<label class="bcheck"><input type="checkbox" ' + (b.done ? 'checked' : '') + ' aria-label="Mark done: ' + esc(b.title) + '"><span></span></label>' +
+        '<div class="bmain"><div class="bt">' + esc(b.title) + '</div><div class="bd">' + esc(b.due_label) +
+        (b.route && b.route !== 'Unclear' ? ' · ' + esc(b.route) : '') + '</div></div>' +
+        (b.due_iso && !b.done ? '<span class="bcount">' + esc(countdown(b.due_iso)) + '</span>' : '') +
+        '<button class="rm" aria-label="Remove ' + esc(b.title) + '" title="Remove">×</button>';
       row.querySelector('input').addEventListener('change', function (ev) {
-        var l = readBoard(); var t = l.filter(function (x) { return !(x.title === b.title && x.due_label === b.due_label); })[0];
-        l.forEach(function (x) { if (x.title === b.title && x.due_label === b.due_label) x.done = ev.target.checked; });
-        writeBoard(l); renderBoard();
+        updateBoard(k, function (l) { l.forEach(function (x) { if (keyOf(x) === k) x.done = ev.target.checked; }); return l; });
       });
       row.querySelector('.rm').addEventListener('click', function () {
-        var l = readBoard().filter(function (x) { return !(x.title === b.title && x.due_label === b.due_label); });
-        writeBoard(l); renderBoard();
+        updateBoard(k, function (l) { return l.filter(function (x) { return keyOf(x) !== k; }); });
+        toast('Removed from board');
       });
       box.appendChild(row);
     });
   }
+  $('board-ics').addEventListener('click', function () { downloadIcs(readBoard().filter(function (b) { return !b.done; }), 'duedesk-board'); });
+  $('board-clear').addEventListener('click', function () { writeBoard(readBoard().filter(function (b) { return !b.done; })); renderBoard(); toast('Cleared finished items'); });
 
-  /* ---------- rendering ---------- */
+  /* ---------- rendering: deadlines ---------- */
   function bar(label, value, max) {
     var pct = Math.max(2, Math.min(100, Math.round((value / max) * 100)));
-    return '<div class="bar"><span>' + label + '</span><span class="track"><span style="width:' + pct + '%"></span></span><span>' + value + '</span></div>';
+    return '<div class="bar"><span>' + label + '</span><span class="track"><span style="width:' + pct + '%"></span></span><span class="num">' + value + '</span></div>';
+  }
+
+  function banner(kicker, headline, meta) {
+    return el('div', 'banner', '<div class="kicker">' + kicker + '</div><div class="headline">' + esc(headline) + '</div><div class="meta">' + meta + '</div>');
   }
 
   function itemCard(it) {
-    var el = document.createElement('div');
-    el.className = 'item b-' + it.bucket;
+    var card = el('article', 'item b-' + it.bucket);
     var flags = (it.flags || []).filter(Boolean);
-    el.innerHTML =
-      '<div class="item-top"><div><h3>' + esc(it.title) + '</h3>' +
+    card.innerHTML =
+      '<div class="item-top"><div class="item-head"><h3>' + esc(it.title) + '</h3>' +
         (it.course ? '<div class="course">' + esc(it.course) + '</div>' : '') +
-      '</div><span class="score" title="priority score">' + it.score + '</span></div>' +
+      '</div><span class="score" title="Priority score out of 100" aria-label="Priority ' + it.score + ' out of 100">' + it.score + '</span></div>' +
       '<div class="tags">' +
         '<span class="tagx due">' + esc(it.due_label) + '</span>' +
+        (it.due_iso ? '<span class="tagx cd">' + esc(countdown(it.due_iso)) + '</span>' : '') +
         '<span class="tagx">' + esc(it.route) + '</span>' +
-        (it.stakes ? '<span class="tagx">stakes: ' + esc(it.stakes) + '</span>' : '') +
-        (it.due_phrase ? '<span class="tagx">"' + esc(it.due_phrase.slice(0, 46)) + (it.due_phrase.length > 46 ? '…' : '') + '"</span>' : '') +
+        (it.stakes ? '<span class="tagx">' + esc(it.stakes) + ' stakes</span>' : '') +
       '</div>' +
+      (it.due_phrase ? '<p class="quote">“' + esc(it.due_phrase.slice(0, 120)) + (it.due_phrase.length > 120 ? '…' : '') + '”</p>' : '') +
       (flags.length ? '<ul class="flags">' + flags.map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('') + '</ul>' : '') +
       '<details class="why"><summary>Why it ranks here</summary>' +
         '<div class="bars">' +
-          bar('urgency', it.breakdown.urgency, 55) +
-          bar('stakes', it.breakdown.stakes, 25) +
-          bar('route risk', it.breakdown.route_risk, 15) +
-          bar('effort', it.breakdown.effort, 10) +
+          bar('Urgency', it.breakdown.urgency, 55) + bar('Stakes', it.breakdown.stakes, 25) +
+          bar('Route risk', it.breakdown.route_risk, 15) + bar('Effort', it.breakdown.effort, 10) +
         '</div>' +
         '<p class="small">' + esc((it.why || []).join(' ')) + '</p>' +
       '</details>' +
-      '<div class="item-foot"><button class="ghost">Track</button></div>';
-    el.querySelector('.ghost').addEventListener('click', function (ev) {
-      track(it); ev.target.textContent = 'Tracked ✓'; ev.target.disabled = true;
-    });
-    return el;
+      '<div class="item-foot"><button class="ghost sm track-btn"></button>' +
+      (it.due_iso ? '<button class="ghost sm cal-btn">Add to calendar</button>' : '') + '</div>';
+    var tb = card.querySelector('.track-btn');
+    var setTracked = function () { tb.textContent = 'On your board ✓'; tb.disabled = true; };
+    if (isTracked(it)) setTracked(); else tb.textContent = 'Track';
+    tb.addEventListener('click', function () { if (track(it)) toast('Added to your board'); setTracked(); });
+    var cb = card.querySelector('.cal-btn');
+    if (cb) cb.addEventListener('click', function () { downloadIcs([it], 'duedesk-' + it.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40)); });
+    return card;
+  }
+
+  function sourceMeta(data) {
+    var who = data.source === 'rules' ? 'rule-based read' : 'read by ' + esc(data.model || data.provider);
+    return who + (data.cached ? ' · cached read' : '');
   }
 
   function render(data) {
-    result.hidden = false;
     result.innerHTML = '';
     var plan = data.plan || { steps: [], questions: [], headline: '' };
+    result.appendChild(banner('Plan', plan.headline,
+      data.items.length + ' item' + (data.items.length === 1 ? '' : 's') + ' found · ' + sourceMeta(data) + ' · dates and ranking by rules'));
 
-    var banner = document.createElement('div');
-    banner.className = 'banner';
-    banner.innerHTML =
-      '<div class="kicker">Plan</div>' +
-      '<div class="headline">' + esc(plan.headline) + '</div>' +
-      '<div class="meta">' + data.items.length + ' item' + (data.items.length === 1 ? '' : 's') + ' found · read by ' + esc(data.model || data.provider) + ' · dates and ranking resolved by rules' + (data.cached ? ' · cached' : '') + '</div>';
-    result.appendChild(banner);
-
-    if (data.note) {
-      var n = document.createElement('div');
-      n.className = 'note';
-      n.textContent = data.note;
-      result.appendChild(n);
-    }
+    if (data.note) result.appendChild(el('div', 'note', esc(data.note)));
 
     if (plan.steps && plan.steps.length) {
-      var h = document.createElement('h2'); h.textContent = 'Do this first'; result.appendChild(h);
-      var ol = document.createElement('ol'); ol.className = 'steps';
+      result.appendChild(el('h2', null, 'Do this first'));
+      var ol = el('ol', 'steps');
       plan.steps.forEach(function (s) {
-        var li = document.createElement('li');
-        li.innerHTML = '<span class="rank">' + s.rank + '</span><div><div class="t">' + esc(s.title) + '</div><div class="a">' + esc(s.action) + ' · ' + esc(s.due_label) + '</div></div>';
-        ol.appendChild(li);
+        ol.appendChild(el('li', null, '<span class="rank">' + s.rank + '</span><div><div class="t">' + esc(s.title) + '</div><div class="a">' + esc(s.action) + '</div><div class="d">' + esc(s.due_label) + '</div></div>'));
       });
       result.appendChild(ol);
     }
 
-    var groups = ['overdue', 'now', 'today', 'week', 'later', 'needs-date'];
-    var labels = (plan.bucket_labels || {});
-    groups.forEach(function (g) {
+    var labels = plan.bucket_labels || E.BUCKET_LABEL;
+    ['overdue', 'now', 'today', 'week', 'later', 'needs-date'].forEach(function (g) {
       var items = data.items.filter(function (i) { return i.bucket === g; });
       if (!items.length) return;
-      var h = document.createElement('h2');
-      h.textContent = (labels[g] || g) + ' · ' + items.length;
-      result.appendChild(h);
-      items.sort(function (a, b) { return b.score - a.score; });
-      items.forEach(function (it) { result.appendChild(itemCard(it)); });
+      result.appendChild(el('h2', 'group-h g-' + g, esc(labels[g] || g) + ' <span class="gcount">' + items.length + '</span>'));
+      items.sort(function (a, b) { return b.score - a.score; }).forEach(function (it) { result.appendChild(itemCard(it)); });
     });
 
-    if (plan.questions && plan.questions.length) {
-      var q = document.createElement('div');
-      q.className = 'questions';
-      q.innerHTML = '<h3>Ask before you plan around it</h3><ul>' + plan.questions.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
-      result.appendChild(q);
+    var dated = data.items.filter(function (i) { return i.due_iso; });
+    if (data.items.length) {
+      var bulk = el('div', 'bulk');
+      bulk.innerHTML = '<button class="ghost sm" data-a="track">Track all</button>' + (dated.length > 1 ? '<button class="ghost sm" data-a="ics">Add all ' + dated.length + ' to calendar</button>' : '');
+      bulk.querySelector('[data-a="track"]').addEventListener('click', function () {
+        var n = 0; data.items.forEach(function (i) { if (track(i)) n++; });
+        Array.prototype.forEach.call(result.querySelectorAll('.track-btn'), function (b) { b.textContent = 'On your board ✓'; b.disabled = true; });
+        toast(n ? n + ' added to your board' : 'Already on your board');
+      });
+      var ib = bulk.querySelector('[data-a="ics"]');
+      if (ib) ib.addEventListener('click', function () { downloadIcs(dated, 'duedesk-deadlines'); });
+      result.appendChild(bulk);
     }
-    result.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+    if (plan.questions && plan.questions.length) {
+      result.appendChild(el('div', 'questions', '<h3>Ask before you plan around it</h3><ul>' + plan.questions.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>'));
+    }
   }
 
-  function loading() {
-    result.hidden = false;
-    result.innerHTML = '<div class="skel">Reading the message…</div><div class="skel">Resolving dates against your clock…</div>';
+  /* ---------- rendering: brief ---------- */
+  function sec(title, node) {
+    var wrap = el('div', 'sec');
+    wrap.appendChild(el('h3', null, esc(title)));
+    if (node) wrap.appendChild(node);
+    result.appendChild(wrap);
+    return wrap;
+  }
+  function ul(items, cls) { return '<ul class="' + (cls || 'qlist') + '">' + items.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>'; }
+
+  function criteriaBars(crit) {
+    var max = Math.max.apply(null, crit.map(function (c) { return c.weight || 1; }));
+    return crit.map(function (c) {
+      var pct = Math.max(3, Math.round(((c.weight || 0) / max) * 100));
+      return '<div class="crit"><span>' + esc(c.name) + '</span><span class="w">' + (c.weight ? c.weight : '–') + '</span>' +
+        '<span class="critbar"><span style="width:' + pct + '%"></span></span></div>';
+    }).join('');
+  }
+
+  function renderBrief(data) {
+    result.innerHTML = '';
+    var b = data.brief;
+    result.appendChild(banner('Work plan', b && b.task ? b.task : 'Could not read that brief',
+      'Plans the work only · ' + sourceMeta(data) + ' · marks and word limit checked by code'));
+    if (data.note) result.appendChild(el('div', 'note', esc(data.note)));
+    if (!b) return;
+
+    var facts = [];
+    if (b.due) facts.push('<div class="fact"><span class="fk">Due</span><span class="fv">' + esc(b.due.label) + '</span><span class="fs">' + esc(countdown(b.due.iso)) + '</span></div>');
+    if (b.word_limit) facts.push('<div class="fact"><span class="fk">Length</span><span class="fv">' + esc(b.word_limit.label) + '</span><span class="fs">' + b.word_limit.min + '–' + b.word_limit.max + ' words</span></div>');
+    if (b.criteria.length) facts.push('<div class="fact"><span class="fk">Marked on</span><span class="fv">' + b.criteria.length + ' criteria</span><span class="fs">' + (b.weight_total ? b.weight_total + ' marks total' : 'no weights given') + '</span></div>');
+    if (facts.length) result.appendChild(el('div', 'facts', facts.join('')));
+
+    if (b.due) {
+      var dueItem = { title: b.task || 'Assignment', due_iso: b.due.iso, due_label: b.due.label, due_phrase: b.due.phrase, route: 'Unclear', score: 0 };
+      var row = el('div', 'bulk');
+      row.innerHTML = '<button class="ghost sm" data-a="track">Track this deadline</button><button class="ghost sm" data-a="ics">Add to calendar</button>';
+      row.querySelector('[data-a="track"]').addEventListener('click', function (ev) { track(dueItem); ev.target.textContent = 'On your board ✓'; ev.target.disabled = true; toast('Added to your board'); });
+      row.querySelector('[data-a="ics"]').addEventListener('click', function () { downloadIcs([dueItem], 'duedesk-assignment'); });
+      result.appendChild(row);
+    }
+
+    if (b.deliverables.length || b.requirements.length) {
+      var html = '';
+      if (b.deliverables.length) html += '<div class="reqs">' + b.deliverables.map(function (d) { return '<span class="tagx due">' + esc(d) + '</span>'; }).join('') + '</div>';
+      if (b.requirements.length) html += ul(b.requirements);
+      sec('What has to be handed in', el('div', null, html));
+    }
+    if (b.criteria.length) {
+      sec('How the marks split', el('div', null, criteriaBars(b.criteria) + (b.flags.length ? '<p class="small">' + b.flags.map(esc).join(' ') + '</p>' : '')));
+    }
+    if (b.order.length) {
+      var ol = el('ol', 'steps');
+      b.order.forEach(function (o) { ol.appendChild(el('li', null, '<span class="rank">' + o.rank + '</span><div><div class="t">' + esc(o.step) + '</div><div class="a">' + esc(o.why) + '</div></div>')); });
+      sec('The order to do it in', ol);
+    }
+    if (b.vague.length || b.questions.length) {
+      var qh = '';
+      if (b.vague.length) qh += ul(b.vague);
+      if (b.questions.length) qh += '<p class="sub-h">Ask your instructor</p>' + ul(b.questions);
+      sec('What the brief leaves vague', el('div', 'panel', qh));
+    }
+    if (b.checklist.length) {
+      var cb = el('div');
+      b.checklist.forEach(function (c) { cb.appendChild(el('label', 'check', '<input type="checkbox"> <span>' + esc(c) + '</span>')); });
+      sec('Before you submit', cb);
+    }
+    var next = el('div', 'cta');
+    next.innerHTML = '<div><strong>Written a draft?</strong> Check it against this rubric. DueDesk points at gaps; it never writes for you.</div><button class="ghost sm">Check my draft</button>';
+    next.querySelector('button').addEventListener('click', function () {
+      var brief = msg.value; setMode('check'); msg.value = brief; updateCounts(); draft.focus();
+      window.scrollTo({ top: $('draft-field').getBoundingClientRect().top + window.scrollY - 90, behavior: 'smooth' });
+    });
+    result.appendChild(next);
+  }
+
+  /* ---------- rendering: draft check ---------- */
+  var STATUS_LABEL = { covered: 'Covered', thin: 'Thin', missing: 'Missing', met: 'Met', 'not met': 'Not met', 'cannot tell': 'Can’t tell' };
+  function badge(st) { return '<span class="badge s-' + st.replace(/\s+/g, '-') + '">' + esc(STATUS_LABEL[st] || st) + '</span>'; }
+
+  function renderCheck(data) {
+    result.innerHTML = '';
+    var c = data.check;
+    result.appendChild(banner('Draft check', c && c.summary ? c.summary : 'Could not check that draft',
+      'Feedback only, no rewriting · ' + sourceMeta(data) + ' · words counted by code'));
+    if (data.note) result.appendChild(el('div', 'note', esc(data.note)));
+    if (!c) return;
+
+    var facts = [];
+    if (c.coverage !== null) {
+      var tone = c.coverage >= 80 ? 'good' : c.coverage >= 50 ? 'mid' : 'low';
+      facts.push('<div class="fact meter m-' + tone + '"><span class="fk">Rubric coverage</span><span class="fv">' + c.coverage + '%</span>' +
+        '<span class="mbar"><span style="width:' + c.coverage + '%"></span></span><span class="fs">' + (c.weighted ? 'weighted by marks' : 'criteria unweighted') + ' · not a grade</span></div>');
+    }
+    facts.push('<div class="fact"><span class="fk">Length</span><span class="fv">' + c.words.words.toLocaleString() + ' words ' + badge(c.words.status) + '</span><span class="fs">' + esc(c.words.limit ? c.words.limit + ' · ' + c.words.detail : c.words.detail) + '</span></div>');
+    result.appendChild(el('div', 'facts', facts.join('')));
+
+    if (c.next.length) {
+      var ol = el('ol', 'steps');
+      c.next.forEach(function (n, i) { ol.appendChild(el('li', null, '<span class="rank">' + (i + 1) + '</span><div><div class="t">' + esc(n) + '</div></div>')); });
+      sec('Fix these first', ol);
+    }
+
+    if (c.criteria.length) {
+      var box = el('div');
+      c.criteria.forEach(function (k) {
+        box.appendChild(el('div', 'ccard s-' + k.status,
+          '<div class="ccard-top"><span class="cname">' + esc(k.name) + '</span>' + (k.weight ? '<span class="cw">' + k.weight + '</span>' : '') + badge(k.status) + '</div>' +
+          (k.evidence ? '<p class="quote">“' + esc(k.evidence) + '”</p>' : '') +
+          (k.gap && k.status !== 'covered' ? '<p class="gap">' + esc(k.gap) + '</p>' : '')));
+      });
+      sec('Criterion by criterion', box);
+    }
+
+    if (c.requirements.length) {
+      sec('Hard requirements', el('div', 'panel', c.requirements.map(function (r) {
+        return '<div class="req-row">' + badge(r.status) + '<div><div class="rr">' + esc(r.rule) + '</div>' + (r.detail ? '<div class="small">' + esc(r.detail) + '</div>' : '') + '</div></div>';
+      }).join('')));
+    }
+    if (c.strengths.length) sec('Already working', el('div', 'panel', ul(c.strengths, 'qlist good')));
   }
 
   /* ---------- run ---------- */
-  function run() {
-    var text = (msg.value || '').trim();
-    if (!text) { msg.focus(); return; }
-    go.disabled = true; go.textContent = mode === 'brief' ? 'Planning…' : 'Reading…';
-    hint.textContent = 'Working…';
-    loading();
+  function loading() {
+    result.hidden = false;
+    result.innerHTML = MODES[mode].loading.map(function (t) { return '<div class="skel"><span class="dot"></span>' + esc(t) + '</div>'; }).join('');
+  }
 
+  function showError(text) {
+    result.hidden = false;
+    result.innerHTML = '<div class="note err">' + esc(text) + '</div>';
+  }
+
+  var busy = false;
+  function run() {
+    if (busy) return;
+    var text = (msg.value || '').trim();
+    var d = (draft.value || '').trim();
+    if (!text) { msg.focus(); toast(mode === 'deadline' ? 'Paste a message first' : 'Paste the brief first'); return; }
+    if (mode === 'check' && !d) { draft.focus(); toast('Paste your draft too'); return; }
+    var runMode = mode, cfg = MODES[runMode];
+    busy = true;
+    go.disabled = true; go.textContent = cfg.busy; hint.textContent = 'Working…';
+    loading();
+    result.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+    var finish = function () { busy = false; go.disabled = false; go.textContent = MODES[mode].button; hint.textContent = MODES[mode].hint; };
     var done = function (data) {
-      go.disabled = false; go.textContent = mode === 'brief' ? 'Plan the work' : 'Triage this';
-      hint.textContent = mode === 'brief' ? 'Model reads the brief · code does the marks arithmetic' : 'Model reads the text · rules decide the dates and the order';
-      if (!data) { result.innerHTML = '<div class="note">That did not work. Try again.</div>'; return; }
-      if (data.mode === 'brief') { renderBrief(data); return; }
-      if (!data.items) { result.innerHTML = '<div class="note">That did not work. Try again.</div>'; return; }
-      render(data);
+      finish();
+      if (mode !== runMode) return;
+      result.hidden = false;
+      if (!data) { showError('That did not work. Try again.'); return; }
+      if (data.ok === false && data.error) { showError(data.error); return; }
+      if (data.mode === 'brief') renderBrief(data);
+      else if (data.mode === 'check') renderCheck(data);
+      else if (data.items) render(data);
+      else showError('That did not work. Try again.');
+    };
+
+    var local = function () {
+      var opts = { now: new Date(), tzOffsetMin: TZ, timeoutMs: 45000 };
+      var p = runMode === 'brief' ? E.planBrief(text, opts) : runMode === 'check' ? E.checkDraft(text, d, opts) : E.triage(text, opts);
+      p.then(done).catch(function (err) { finish(); showError('Could not reach a model just now. ' + (err && err.message || '')); });
     };
 
     fetch('api/plan', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: text, mode: mode })
+      body: JSON.stringify({ text: text, draft: runMode === 'check' ? d : undefined, mode: runMode, tzOffsetMin: TZ })
     }).then(function (r) {
       var ct = r.headers.get('content-type') || '';
-      if (!r.ok || ct.indexOf('json') === -1) throw new Error('no api');
-      return r.json();
-    }).then(done).catch(function () {
-      // Static hosting or API trouble: run the same engine here.
-      var local = mode === 'brief' ? E.planBrief : E.triage;
-      local(text, { now: new Date(), timeoutMs: 45000 }).then(done).catch(function (err) {
-        go.disabled = false; go.textContent = 'Triage this';
-        result.innerHTML = '<div class="note">Could not reach a model just now. ' + esc(err && err.message || '') + '</div>';
-      });
-    });
+      /* No API here (static hosting): run the engine in the browser. An API that answered
+         with an error is reported as is, not silently retried somewhere else. */
+      if (ct.indexOf('json') === -1) throw new Error('no api');
+      return r.json().then(done);
+    }).catch(local);
   }
 
-  function renderBrief(data) {
-    result.hidden = false;
-    result.innerHTML = '';
-    var b = data.brief;
-
-    var banner = document.createElement('div');
-    banner.className = 'banner';
-    banner.innerHTML = '<div class="kicker">Work plan</div>' +
-      '<div class="headline">' + esc(b && b.task ? b.task : 'Could not read that brief') + '</div>' +
-      '<div class="meta">Plans the work only · read by ' + esc(data.model || 'model') + ' · marks arithmetic by code' + (data.cached ? ' · cached' : '') + '</div>';
-    result.appendChild(banner);
-
-    if (data.note) {
-      var n = document.createElement('div'); n.className = 'note'; n.textContent = data.note; result.appendChild(n);
-    }
-    if (!b) { result.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
-
-    var sec = function (title, node) {
-      var wrap = document.createElement('div'); wrap.className = 'sec';
-      var h = document.createElement('h3'); h.textContent = title; wrap.appendChild(h);
-      if (node) wrap.appendChild(node);
-      result.appendChild(wrap);
-      return wrap;
-    };
-
-    if (b.deliverables.length || b.requirements.length) {
-      var box = document.createElement('div');
-      var html = '';
-      if (b.deliverables.length) html += '<div class="reqs" style="margin-bottom:10px">' + b.deliverables.map(function (d) { return '<span class="tagx due">' + esc(d) + '</span>'; }).join('') + '</div>';
-      if (b.requirements.length) html += '<ul class="qlist">' + b.requirements.map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') + '</ul>';
-      box.innerHTML = html;
-      sec('What has to be handed in', box);
-    }
-
-    if (b.criteria.length) {
-      var cbox = document.createElement('div');
-      var max = Math.max.apply(null, b.criteria.map(function (c) { return c.weight || 1; }));
-      cbox.innerHTML = b.criteria.map(function (c) {
-        var pct = Math.max(3, Math.round(((c.weight || 0) / max) * 100));
-        return '<div class="crit"><span>' + esc(c.name) + '</span><span class="w">' + (c.weight ? c.weight : '-') + '</span>' +
-          '<span class="critbar"><span style="width:' + pct + '%"></span></span></div>';
-      }).join('') + (b.flags.length ? '<p class="small" style="margin-top:6px">' + b.flags.map(esc).join(' ') + '</p>' : '');
-      sec('How the marks split', cbox);
-    }
-
-    if (b.order.length) {
-      var ol = document.createElement('ol'); ol.className = 'steps';
-      b.order.forEach(function (o) {
-        var li = document.createElement('li');
-        li.innerHTML = '<span class="rank">' + o.rank + '</span><div><div class="t">' + esc(o.step) + '</div><div class="a">' + esc(o.why) + '</div></div>';
-        ol.appendChild(li);
-      });
-      sec('The order to do it in', ol);
-    }
-
-    if (b.vague.length || b.questions.length) {
-      var q = document.createElement('div');
-      var qh = '';
-      if (b.vague.length) qh += '<ul class="qlist">' + b.vague.map(function (v) { return '<li>' + esc(v) + '</li>'; }).join('') + '</ul>';
-      if (b.questions.length) qh += '<p class="small" style="margin:10px 0 6px"><strong>Ask your instructor</strong></p><ul class="qlist">' + b.questions.map(function (v) { return '<li>' + esc(v) + '</li>'; }).join('') + '</ul>';
-      q.innerHTML = qh;
-      sec('What the brief leaves vague', q);
-    }
-
-    if (b.checklist.length) {
-      var cb = document.createElement('div');
-      b.checklist.forEach(function (c) {
-        var row = document.createElement('label'); row.className = 'check';
-        row.innerHTML = '<input type="checkbox"> <span>' + esc(c) + '</span>';
-        cb.appendChild(row);
-      });
-      sec('Before you submit', cb);
-    }
-
-    result.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
-
+  /* ---------- wiring ---------- */
   Array.prototype.forEach.call(modeBtns, function (b) {
-    b.addEventListener('click', function () {
-      setMode(b.getAttribute('data-mode'));
-      var ex = mode === 'brief' ? (b.getAttribute('data-mode') === 'brief' ? BRIEF.report : '') : '';
-      if (ex) msg.value = ex;
-    });
+    b.addEventListener('click', function () { if (b.getAttribute('data-mode') !== mode) setMode(b.getAttribute('data-mode')); });
   });
-
   go.addEventListener('click', run);
-  msg.addEventListener('keydown', function (e) { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') run(); });
-  Array.prototype.forEach.call(document.querySelectorAll('.chip'), function (c) {
-    c.addEventListener('click', function () {
-      var which = c.getAttribute('data-example');
-      if (mode === 'brief') {
-        msg.value = which === 'portal' ? BRIEF.lab : BRIEF.report;
-      } else {
-        msg.value = EXAMPLES[which] || '';
-      }
-      msg.focus();
-    });
+  [msg, draft].forEach(function (t) {
+    t.addEventListener('keydown', function (e) { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') run(); });
+    t.addEventListener('input', updateCounts);
   });
+  if (/Mac|iPhone|iPad/.test(navigator.platform || '')) document.querySelector('.kbd-hint kbd').textContent = '⌘';
+
+  var tzName = '';
+  try { tzName = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
+  $('foot-tz').textContent = 'Dates resolved in ' + (tzName || 'your timezone') + ' (UTC' + (TZ >= 0 ? '+' : '−') + Math.floor(Math.abs(TZ) / 60) + (Math.abs(TZ) % 60 ? ':' + ('0' + Math.abs(TZ) % 60).slice(-2) : '') + ')';
+
+  renderChips();
+  updateCounts();
   renderBoard();
+  setInterval(renderBoard, 60000);
 })();
