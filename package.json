@@ -6,6 +6,6 @@
   "engines": { "node": ">=18" },
   "scripts": {
     "sync": "node -e \"require('fs').copyFileSync('engine.js','api/engine.js')\"",
-    "test": "node --test test/engine.test.js"
+    "test": "node --test test/*.test.js"
   }
 }

@@ -260,3 +260,18 @@ h2{font-size:12.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--in
   .topnav .toplink:last-child{display:none}
   .cta{flex-direction:column;align-items:flex-start}
 }
+
+/* sync */
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.sync{margin-top:12px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius-sm);padding:11px 13px;box-shadow:var(--shadow)}
+.sync-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.sync-t{flex:1;min-width:180px;font-size:13.5px;color:var(--ink-2);overflow-wrap:anywhere}
+.sync-ico{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent);font-size:14px;flex:0 0 auto}
+.sync-dot{width:9px;height:9px;border-radius:50%;background:var(--good);box-shadow:0 0 0 3px var(--good-bg);flex:0 0 auto;margin:0 4px}
+.sync-form{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.sync-form input{flex:1;min-width:200px;border:1px solid var(--line);border-radius:9px;padding:7px 11px;font-size:14px;background:var(--card-2)}
+.sync-form input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 16%,transparent)}
+button.primary.sm{padding:7px 13px;font-size:13px;border-radius:9px}
+.ghost.danger{color:var(--bad)}
+.ghost.danger:hover{background:var(--bad-bg);border-color:var(--overdue-line)}
+.sync-msg{margin:9px 0 0;font-size:13px;color:var(--warn-ink)}
