@@ -5,69 +5,127 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DueDesk - what is actually due, and what to do first</title>
 <meta name="description" content="Paste any deadline message. DueDesk works out what is really due, when, where to submit, and what to do first.">
+<meta name="theme-color" content="#f6f6f3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111315" media="(prefers-color-scheme: dark)">
+<meta property="og:title" content="DueDesk - paste the message, get the plan">
+<meta property="og:description" content="A deadline triage agent for students. The model reads, the rules decide.">
 <link rel="stylesheet" href="styles.css">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%2314171a'/><path d='M28 52l14 14 30-32' stroke='%23f7f7f5' stroke-width='11' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%2314171a'/><path d='M28 52l14 14 30-32' stroke='%23f7f7f5' stroke-width='11' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
 </head>
 <body>
+<a class="skip" href="#msg">Skip to input</a>
 <header class="topbar">
-  <div class="brand">
-    <span class="mark">✓</span>
-    <span class="name">DueDesk</span>
+  <div class="topbar-in">
+    <a class="brand" href="./" aria-label="DueDesk home">
+      <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <span class="name">DueDesk</span>
+    </a>
+    <nav class="topnav">
+      <a href="#board-section" class="toplink">Board <span class="pill" id="nav-count" hidden>0</span></a>
+      <a href="#how" class="toplink">How it works</a>
+    </nav>
   </div>
-  <span class="tag">deadline triage agent</span>
 </header>
 
 <main>
   <section class="hero">
-    <h1>Paste the message. Get the plan.</h1>
-    <p class="sub">Paste a deadline message and get the plan for what is due. Paste an assignment brief and get the plan for the work. It reads the input, does the arithmetic in code, and never writes your coursework.</p>
+    <p class="eyebrow">Deadline triage for a student week</p>
+    <h1>Paste the message.<br><span class="soft">Get the plan.</span></h1>
+    <p class="sub">DueDesk reads a messy class-group forward, email or portal notice, works out what is really due and when, and tells you what to do first. It plans your work. It never writes it.</p>
   </section>
 
-  <section class="input-card">
+  <section class="input-card" aria-label="Input">
     <div class="modes" role="tablist" aria-label="What are you pasting">
-      <button class="mode-btn is-on" data-mode="deadline" role="tab" aria-selected="true">Deadline message</button>
-      <button class="mode-btn" data-mode="brief" role="tab" aria-selected="false">Assignment brief</button>
+      <button class="mode-btn is-on" data-mode="deadline" role="tab" aria-selected="true" id="tab-deadline">
+        <span class="mode-t">Deadlines</span><span class="mode-s">a message or notice</span>
+      </button>
+      <button class="mode-btn" data-mode="brief" role="tab" aria-selected="false" id="tab-brief">
+        <span class="mode-t">Plan a brief</span><span class="mode-s">an assignment sheet</span>
+      </button>
+      <button class="mode-btn" data-mode="check" role="tab" aria-selected="false" id="tab-check">
+        <span class="mode-t">Check my draft</span><span class="mode-s">your work vs. the rubric</span>
+      </button>
     </div>
-    <label for="msg" class="label" id="input-label">The message</label>
-    <textarea id="msg" rows="7" placeholder="Paste a WhatsApp forward, an email, or a portal notice..."></textarea>
-    <div class="examples">
+
+    <div class="field">
+      <div class="field-head">
+        <label for="msg" class="label" id="input-label">The message</label>
+        <span class="counter" id="msg-count"></span>
+      </div>
+      <textarea id="msg" rows="7" placeholder="Paste a WhatsApp forward, an email, or a portal notice..."></textarea>
+    </div>
+
+    <div class="field" id="draft-field" hidden>
+      <div class="field-head">
+        <label for="draft" class="label">Your draft</label>
+        <span class="counter" id="draft-count">0 words</span>
+      </div>
+      <textarea id="draft" rows="9" placeholder="Paste the draft you wrote. DueDesk marks it against the brief and points at gaps. It will not rewrite a word of it."></textarea>
+    </div>
+
+    <div class="examples" id="examples">
+      <span class="examples-l">Try:</span>
       <button class="chip" data-example="group">Class group message</button>
       <button class="chip" data-example="email">Professor's email</button>
       <button class="chip" data-example="portal">Portal notice</button>
     </div>
+
     <div class="actions">
       <button id="go" class="primary">Triage this</button>
       <span class="hint" id="hint">Model reads the text · rules decide the dates and the order</span>
+      <span class="kbd-hint" aria-hidden="true"><kbd>Ctrl</kbd> <kbd>Enter</kbd></span>
     </div>
     <p class="guard" id="guard">DueDesk plans work. It does not write your coursework.</p>
   </section>
 
-  <section id="result" class="result" hidden></section>
+  <section id="result" class="result" hidden aria-live="polite"></section>
 
-  <section class="board-section">
+  <section class="board-section" id="board-section">
     <div class="board-head">
-      <h2>Your board</h2>
-      <span class="count" id="board-count">0 tracked</span>
+      <div>
+        <h2>Your board</h2>
+        <span class="count" id="board-count">Nothing tracked</span>
+      </div>
+      <div class="board-actions">
+        <button class="ghost sm" id="board-ics" hidden>Export to calendar</button>
+        <button class="ghost sm" id="board-clear" hidden>Clear done</button>
+      </div>
     </div>
     <div id="board" class="board"></div>
-    <p class="board-empty" id="board-empty">Nothing tracked yet. Triage a message, then hit <strong>Track</strong> on anything you want to keep.</p>
+    <div class="board-empty" id="board-empty">
+      <p><strong>Nothing tracked yet.</strong> Triage a message, then hit <em>Track</em> on anything you want to keep. Your board stays in this browser only.</p>
+    </div>
   </section>
 
-  <details class="how">
-    <summary>How it works</summary>
-    <ol>
-      <li><strong>The model reads.</strong> A language model pulls out the separate deliverables and copies the date words exactly as they were written. It never converts a date.</li>
-      <li><strong>The rules decide.</strong> Code parses those date words against your clock, works out hours left, weighs stakes and submission route, and ranks everything. Same input, same ranking, every time.</li>
-      <li><strong>You get a plan.</strong> For a deadline message: the top three things to do, in order, with the route to submit by. For a brief: what is being asked, how the marks split, the order to do the work, what the brief leaves vague, and a pre-submit checklist.</li>
-      <li><strong>It plans, it does not write.</strong> Brief mode is built to plan the work around an assignment, not to produce it. There is no mode that writes coursework.</li>
-    </ol>
-    <p class="small">No date is ever invented: if the text has no deadline, the item is parked under "Needs a date" and turned into a question instead.</p>
-  </details>
+  <section class="how" id="how">
+    <h2>How it works</h2>
+    <div class="how-grid">
+      <div class="how-card">
+        <span class="how-n">1</span>
+        <h3>The model reads</h3>
+        <p>Gemini pulls out each separate deliverable and copies the date words exactly as written. It never converts a date.</p>
+      </div>
+      <div class="how-card">
+        <span class="how-n">2</span>
+        <h3>The rules decide</h3>
+        <p>Code parses those words against your clock and timezone, works out hours left, weighs stakes and submission route, and ranks. Same input, same ranking.</p>
+      </div>
+      <div class="how-card">
+        <span class="how-n">3</span>
+        <h3>You get a plan</h3>
+        <p>The top three things to do with where to submit, a plan for a brief, or a rubric check of your own draft. Unclear items turn into questions.</p>
+      </div>
+    </div>
+    <p class="small how-foot"><strong>It plans, it does not write.</strong> No mode produces coursework. Draft check marks what you wrote and says what is missing; it never supplies wording. No date is ever invented: an item with no deadline goes under "Needs a date" as a question.</p>
+  </section>
 
   <footer class="foot">
     <span>Built by Praval Maddhuri · Model reads, rules decide</span>
+    <span class="foot-tz" id="foot-tz"></span>
   </footer>
 </main>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="engine.js"></script>
 <script src="app.js"></script>
